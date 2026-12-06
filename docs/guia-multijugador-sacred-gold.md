@@ -1,47 +1,47 @@
-# Jugar a Sacred Gold en red
+# Play Sacred Gold over a network
 
-## Qué necesita cada jugador
+## What each player needs
 
-- En Android, la versión de desarrollo usa los archivos compatibles con la receta de **Sacred Gold 2.28 de GOG en inglés**. En Windows, abre el lanzador y elige tu instalación original de Sacred Gold 2.28, en la carpeta que contiene `Sacred.exe` y los datos del juego.
-- Para crear la sala desde Android necesitas la opción **Crear partida**, el archivo `GameServer.exe` de esa instalación y el ZIP de módulos generado con `--host`. [Preparar los módulos de Android](compilar-android.md) En Windows puedes crear una sala LAN desde el menú original de Sacred.
-- El anfitrión debe compartir la dirección que corresponda a la red y la dificultad elegida. El servidor de Android usa el puerto **TCP 2006** y admite hasta cuatro jugadores en total.
+- On Android, import the original files that match the **English GOG Sacred Gold 2.28** translation recipe. On Windows, select your original Sacred Gold 2.28 installation in the launcher. Choose the folder that contains `Sacred.exe` and the game data.
+- To host on Android, use **Host a game** and provide the original `GameServer.exe` from the compatible installation. The released APK prepares the server on the phone. For a development APK that uses manual modules, generate the ZIP with `--host`. On Windows, you can host a LAN game from Sacred's original menu. [Build guide and manual modules](compilar-android.md)
+- The host shares the address for the network you are using and the chosen difficulty. The Android server uses **TCP 2006** and supports up to four players in total.
 
-## Crear una partida
+## Host a game
 
-### Anfitrión en Android
+### Host on Android
 
-1. En el menú principal toca **Crear partida**. Si el lanzador pide los módulos, importa el ZIP generado con `--host`. Selecciona también el `GameServer.exe` original si la app lo solicita. Después vuelve a **Crear partida**, elige la dificultad y confirma.
-2. Espera al aviso **Partida abierta**. Para una partida en la misma red, comparte la IPv4 local del móvil y el puerto `2006`. Para jugar desde otra red, comparte la IPv4 de Tailscale del móvil y el mismo puerto. Si usáis voz, activa su modo en **Ajustes → Sonido** antes de crear la partida y comparte también el código que aparece en el aviso.
-3. Pulsa **Entrar**. En Sacred abre **Multiplayer → Local Network**, elige tu personaje y entra en **Partida privada**. El servidor sigue abierto hasta que lo detengas. Puedes hacerlo con **Crear partida → Detener servidor** o desde la notificación de la partida.
+1. Tap **Host a game** in the main menu. Select your original `GameServer.exe` if prompted. Wait for the app to prepare the server, choose the difficulty, and confirm.
+2. Once the server is ready, share the phone's local IPv4 address and port `2006` with players on the same network. For players on a different network, share the phone's Tailscale IPv4 address and the same port. To use voice, choose a mode under **Settings â†’ Sound** before hosting and share the voice code shown in the notice.
+3. Enter the game. In Sacred, go to **Multiplayer â†’ Local Network**, choose your character, and select **Private game**. The server stays open until you stop it from **Host a game â†’ Stop server** or from the game's notification.
 
-### Anfitrión en Windows en la misma red
+### Host on Windows on the same network
 
-Abre el juego con **Jugar**. En Sacred entra en **Multiplayer → Local Network**, elige personaje y continúa a la lista LAN. Usa la opción de crear una partida, elige tipo, dificultad y, si quieres, contraseña. Confirma la creación y mantén el juego abierto. Los invitados en la misma red pueden entrar desde la lista LAN si la sala aparece allí. El menú **Online** del lanzador Windows prepara la conexión del invitado por dirección. [Manual de Sacred Gold, sección multijugador](https://steamcdn-a.akamaihd.net/steam/apps/12320/manuals/manual.pdf?t=1572372627#page=10)
+Click **Play**. In Sacred, go to **Multiplayer â†’ Local Network**, choose a character, and continue to the LAN list. Create a game, choose its type and difficulty, and set a password if you want one. Confirm and keep the game open. Guests on the same network can join from the LAN list if the game appears. The Windows launcher's **Online** page also lets guests join by address. [Sacred Gold manual, multiplayer section](https://steamcdn-a.akamaihd.net/steam/apps/12320/manuals/manual.pdf?t=1572372627#page=10)
 
-Para unirse por dirección a una sala de Windows, confirma el puerto TCP que escucha la partida en ese PC. Puedes identificarlo en PowerShell con la sala abierta y una sola instancia de Sacred mediante `Get-NetTCPConnection -OwningProcess (Get-Process Sacred).Id -State Listen`. Usa el `LocalPort` de la escucha del juego accesible desde la red. Para una partida remota con el flujo de invitación descrito abajo, crea la sala en Android. El lanzador Windows admite invitados para ese flujo y su aplicación de voz se conecta a la sala creada en Android.
+To join a Windows-hosted game by address, check which TCP port the host PC is listening on. With the game open and a single Sacred instance running, use `Get-NetTCPConnection -OwningProcess (Get-Process Sacred).Id -State Listen` in PowerShell. Use the `LocalPort` of the game's network-accessible listener. For the remote invite flow below, host on Android. The Windows launcher and voice companion can connect to that Android-hosted game.
 
-## Unirse en la misma red local
+## Join on the same local network
 
-1. Conecta el anfitrión y el invitado a la misma red local. El PC puede usar Ethernet y el móvil Wi-Fi si ambos están en esa red. Pide la IPv4 local y la dificultad al anfitrión si vais a usar la conexión por dirección.
-2. En **Android**, toca **Unirse por dirección**, escribe la IPv4 y el puerto TCP del anfitrión, elige la dificultad y pulsa **Abrir juego**. Deja vacío **Código de voz** si solo queréis jugar por LAN.
-3. En **Windows**, abre **Online**, rellena la dirección, el puerto y la dificultad, y pulsa **Unirse por dirección**. Deja el lanzador abierto mientras aparece la sala en el juego.
-4. En Sacred, entra en **Multiplayer → Local Network**. Elige un personaje apto para la dificultad y selecciona la sala. Si usaste **Unirse por dirección**, la entrada se muestra como **Partida privada** o con su nombre en el idioma del lanzador.
+1. Connect the host and guest to the same local network. The PC can use Ethernet and the phone can use Wi-Fi. If you are joining by address, ask the host for their local IPv4 address and difficulty.
+2. On **Android**, tap **Join by address**, enter the host's IPv4 address and TCP port, choose the difficulty, and open the game. Leave the voice code blank if you only want to play over LAN.
+3. On **Windows**, open **Online**, fill in the address, port, and difficulty, and click **Join by address**. Keep the launcher open while the game appears in Sacred.
+4. In Sacred, open **Multiplayer â†’ Local Network**, choose a character eligible for the selected difficulty, and select the game. Games reached by address appear as **Private game** or the equivalent in your launcher language.
 
-## Unirse desde otra red o con el móvil solo con datos
+## Join from another network or over mobile data
 
-1. Instala y conecta Tailscale en el anfitrión y el invitado. Ambos pueden estar en la misma red privada de Tailscale o el propietario puede compartir el dispositivo anfitrión con el invitado. Confirma que el acceso permite llegar al equipo que aloja el juego. [Instalación en Android](https://tailscale.com/docs/install/android), [instalación en Windows](https://tailscale.com/docs/install/windows), [invitar o compartir un dispositivo](https://tailscale.com/docs/reference/inviting-vs-sharing)
-2. Para jugar en el móvil solo con datos, activa los datos, apaga el Wi-Fi y comprueba que Tailscale sigue conectado. Copia la **IPv4 de Tailscale del anfitrión** desde Tailscale o desde **Ajustes → En línea** en el Android anfitrión cuando la muestre. Esa IP se conserva cuando el dispositivo cambia de Wi-Fi a datos. Si el anfitrión de Android tiene voz activa, **Copiar invitación** puede incluir esa dirección, el puerto y el código de voz. Si solo aparece **Copiar código**, comparte la IPv4 de Tailscale aparte. [Direcciones IP de Tailscale](https://tailscale.com/docs/concepts/tailscale-ip-addresses)
-3. Repite **Unirse por dirección** con la IPv4 de Tailscale, el puerto `2006` del anfitrión Android y la dificultad elegida. Dentro de Sacred se sigue entrando por **Multiplayer → Local Network**. Tailscale permite este flujo sin redirigir el puerto del juego en el router. [Conectar con otro dispositivo](https://tailscale.com/docs/how-to/connect-to-devices), [Tailscale y cortafuegos](https://tailscale.com/docs/integrations/firewalls)
+1. Install and connect Tailscale on the host and guest devices. They can use the same private Tailscale network, or the owner can share the host device with the guest. Check that the guest can reach the host. [Android setup](https://tailscale.com/docs/install/android) Â· [Windows setup](https://tailscale.com/docs/install/windows) Â· [Inviting users and sharing devices](https://tailscale.com/docs/reference/inviting-vs-sharing)
+2. To play on mobile data, turn on mobile data, turn off Wi-Fi, and check that Tailscale stays connected. Copy the **host's Tailscale IPv4 address** from Tailscale or from **Settings â†’ Online** if the Android host displays it. The address stays the same when switching from Wi-Fi to mobile data. If Android voice chat is enabled, **Copy invitation** may include the address, port, and voice code. If the launcher only offers **Copy code**, share the Tailscale IPv4 address separately. [Tailscale IP addresses](https://tailscale.com/docs/concepts/tailscale-ip-addresses)
+3. Use **Join by address** with the host's Tailscale IPv4 address, port `2006` for an Android-hosted game, and the selected difficulty. In Sacred, join through **Multiplayer â†’ Local Network**. Tailscale lets you connect without forwarding the game port on your router. [Connect to a device](https://tailscale.com/docs/how-to/connect-to-devices) Â· [Tailscale and firewalls](https://tailscale.com/docs/integrations/firewalls)
 
-## Activar el chat de proximidad
+## Enable proximity voice chat
 
-1. El anfitrión Android activa **Pulsar para hablar** o **Micrófono siempre activo** en **Ajustes → Sonido**, abre la partida privada y comparte el código de 32 caracteres con los invitados. El código corresponde a esa partida y sirve para la voz. La invitación o el permiso de Tailscale se gestiona por separado.
-2. En el **Android invitado**, habilita un modo de voz en **Ajustes → Sonido**. Pega el código en **Unirse por dirección** y usa la IPv4 de Tailscale del anfitrión. Concede acceso al micrófono para hablar. En modo **Pulsar para hablar**, mantén pulsado **Hablar** durante la partida.
-3. En **Windows**, el chat requiere el ejecutable verificado de Sacred Gold 2.28 en inglés. Abre **Sonido → Abrir chat de proximidad**. En la aplicación de voz, indica la IPv4 de Tailscale del anfitrión y el código de voz. Elige un modo y pulsa **Activar voz**. El puerto TCP predeterminado es `2006`; si usas otro, escríbelo junto a la IP (`IPv4:puerto`). Con **Pulsar para hablar**, mantén **F10** o la tecla escogida en esa aplicación.
-4. Entrad en la misma partida y acercaos en el juego para probar el sonido. Cada jugador debe mantener el juego en primer plano para participar en la voz. El anfitrión Android debe seguir en la partida para que el audio circule. El chat usa **UDP 24606** dentro de Tailscale.
+1. The Android host chooses **Push to talk** or **Microphone always on** under **Settings â†’ Sound**, starts the private game, and shares its 32-character voice code. Tailscale access is set up separately.
+2. On the **Android guest device**, enable a voice mode under **Settings â†’ Sound**. Paste the code in **Join by address** and use the host's Tailscale IPv4 address. Grant microphone permission. In push-to-talk mode, hold **Talk** while speaking.
+3. On **Windows**, voice chat requires the verified English Sacred Gold 2.28 executable. Open **Sound â†’ Open proximity voice**. Enter the host's Tailscale IPv4 address and the voice code, choose a mode, and click **Activar voz** (Enable voice). The default game TCP port is `2006`. For a different port, enter it alongside the address as `IPv4:port`. In push-to-talk mode, hold **F10** or your chosen key.
+4. Join the same game and move your characters close together to test the audio. Each player needs to keep the game in the foreground. The Android host needs to stay in the game for voice to work. Voice uses **UDP 24606** inside Tailscale.
 
-## Si falla la conexión
+## Troubleshooting
 
-- **La sala no aparece.** Comprueba que el anfitrión sigue en línea, que ambos usáis la misma versión y que la dificultad coincide. En una unión por dirección, abre **Multiplayer → Local Network** después de lanzar desde **Unirse por dirección**. En una LAN, evita la red Wi-Fi de invitados si aísla los dispositivos entre sí.
-- **La sala aparece pero no puedes entrar.** Revisa la IP del anfitrión y el puerto TCP de la partida. Con Tailscale comprueba primero si aparece el anfitrión y si tienes acceso. Desde Windows puedes usar `tailscale ping IP_DEL_ANFITRION` y, con el servidor Android encendido, `Test-NetConnection -ComputerName IP_DEL_ANFITRION -Port 2006`. Sustituye `IP_DEL_ANFITRION` por la IPv4 del anfitrión. `TcpTestSucceeded = True` confirma que se llega al puerto de la sala. [Diagnóstico de Tailscale](https://tailscale.com/docs/reference/troubleshooting/connectivity/connect-device-failure)
-- **Puedes jugar, pero no se oye la voz.** Revisa que ambos estáis conectados por Tailscale, que está activado un modo de voz, que tenéis el código de la partida actual y que el micrófono tiene permiso. Acercad los personajes y comprobad que Sacred sigue en primer plano en el móvil anfitrión. En redes con reglas de acceso, la voz requiere que el anfitrión sea accesible también por `UDP 24606`.
+- **The game does not appear.** Check that the host is online, the game versions match, and everyone selected the same difficulty. After opening the game with **Join by address**, go to **Multiplayer â†’ Local Network**. Guest Wi-Fi networks may prevent devices from reaching each other.
+- **The game appears, but you cannot join.** Check the host's IP and game TCP port. With Tailscale, check that the host is visible and accessible. On Windows, run `tailscale ping HOST_IP`. With the Android server running, use `Test-NetConnection -ComputerName HOST_IP -Port 2006`. Replace `HOST_IP` with the host's IPv4 address. `TcpTestSucceeded = True` confirms that you can reach the game port. [Tailscale connection troubleshooting](https://tailscale.com/docs/reference/troubleshooting/connectivity/connect-device-failure)
+- **You can play, but voice is silent.** Check that both devices are connected through Tailscale, voice is enabled, the active game's code is correct, and microphone permission is granted. Move your characters closer and keep Sacred in the foreground on the host. Network access rules must also allow **UDP 24606** to the host.

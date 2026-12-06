@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="280" viewBox="0 0 1000 280" role="img" aria-labelledby="title description">
-  <title id="title">Instalación de Sacred Native</title>
-  <desc id="description">En Windows, descarga el ZIP, selecciona la instalación original y pulsa Jugar.</desc>
+  <title id="title">Install Sacred Native</title>
+  <desc id="description">On Windows, extract the ZIP, select your original installation, and click Play.</desc>
   <rect width="1000" height="280" rx="18" fill="#141d26"/>
   <g fill="#f3eddf" font-family="system-ui, sans-serif">
-    <text x="32" y="49" font-size="26" font-weight="700">Instalación en Windows con tu copia de Sacred Gold</text>
+    <text x="32" y="49" font-size="26" font-weight="700">Install on Windows with your copy of Sacred Gold</text>
     <g fill="#223442" stroke="#688196" stroke-width="1.5">
       <rect x="34" y="99" width="242" height="119" rx="12"/>
       <rect x="350" y="99" width="272" height="119" rx="12"/>
       <rect x="696" y="99" width="270" height="119" rx="12"/>
     </g>
     <g fill="#eac77b" font-size="21" font-weight="700">
-      <text x="53" y="137">Descarga el ZIP</text><text x="370" y="137">Copia original</text><text x="716" y="137">Jugar</text>
+      <text x="53" y="137">Download the ZIP</text><text x="370" y="137">Original game</text><text x="716" y="137">Play</text>
     </g>
     <g font-size="16">
-      <text x="53" y="170">Sacred Native para Windows</text><text x="53" y="193">Extrae todo el contenido</text>
-      <text x="370" y="170">Selecciona la instalación 2.28</text><text x="370" y="193">Carpeta con Sacred.exe</text>
-      <text x="716" y="170">Pulsa Jugar en el lanzador</text><text x="716" y="193">Abrirá tu propia instalación</text>
+      <text x="53" y="170">Sacred Native for Windows</text><text x="53" y="193">Extract all files</text>
+      <text x="370" y="170">Select your 2.28 installation</text><text x="370" y="193">Folder with Sacred.exe</text>
+      <text x="716" y="170">Click Play in the launcher</text><text x="716" y="193">Launch your own copy</text>
     </g>
     <g fill="none" stroke="#eac77b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
       <path d="M288 159h47m-10 -9 10 9 -10 9"/>

@@ -1,3 +1,3 @@
-# Emblema del proyecto
+# Project emblem
 
-El PNG de 256 × 256 es la versión del logotipo original de Sacred Native utilizada en ambos lanzadores. Procede de `data/icons/` en el proyecto de Drashi. Se conserva un solo tamaño en el repositorio para compartirlo con Android, Windows y el README.
+The 256 × 256 PNG is the original Sacred Native emblem from `data/icons/` in Drashi's project. Android, Windows, and the README share this single image.

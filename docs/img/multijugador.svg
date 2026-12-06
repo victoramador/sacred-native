@@ -1,28 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="310" viewBox="0 0 1000 310" role="img" aria-labelledby="title description">
-  <title id="title">Partida privada y chat de proximidad</title>
-  <desc id="description">Un Android aloja la partida. Los invitados Android y Windows acceden por IP. En Tailscale, la voz requiere el código de sala.</desc>
+  <title id="title">Private multiplayer and proximity voice chat</title>
+  <desc id="description">An Android device hosts the game. Android and Windows players join by IP address. Voice chat runs over Tailscale and requires the room code.</desc>
   <rect width="1000" height="310" rx="18" fill="#141d26"/>
   <g fill="#f3eddf" font-family="system-ui, sans-serif">
-    <text x="32" y="49" font-size="26" font-weight="700">Partida privada entre Android y Windows</text>
+    <text x="32" y="49" font-size="26" font-weight="700">Private multiplayer on Android and Windows</text>
     <g fill="#223442" stroke="#688196" stroke-width="1.5">
       <rect x="34" y="103" width="258" height="136" rx="12"/>
       <rect x="708" y="103" width="258" height="136" rx="12"/>
     </g>
     <g fill="#eac77b" font-size="21" font-weight="700">
-      <text x="55" y="144">Android anfitrión</text><text x="728" y="144">Invitados</text>
+      <text x="55" y="144">Android host</text><text x="728" y="144">Guests</text>
     </g>
     <g font-size="16">
-      <text x="55" y="176">Crea la sala y comparte</text><text x="55" y="200">la IP y la dificultad</text>
-      <text x="728" y="176">Android y Windows</text><text x="728" y="200">Unirse por dirección</text>
+      <text x="55" y="176">Host the game and share</text><text x="55" y="200">the IP and difficulty</text>
+      <text x="728" y="176">Android and Windows</text><text x="728" y="200">Join by address</text>
     </g>
     <g text-anchor="middle" font-size="16" font-weight="600">
-      <text x="500" y="137" fill="#b3dfec">Partida · TCP 2006</text>
-      <text x="500" y="194" fill="#eac77b">Voz · UDP 24606 + código</text>
+      <text x="500" y="137" fill="#b3dfec">Game · TCP 2006</text>
+      <text x="500" y="194" fill="#eac77b">Voice · UDP 24606 + code</text>
     </g>
     <g fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
       <path stroke="#b3dfec" d="M313 151h373m-10 -8 10 8 -10 8m-353 -16 -10 8 10 8"/>
       <path stroke="#eac77b" d="M313 208h373m-10 -8 10 8 -10 8m-353 -16 -10 8 10 8"/>
     </g>
-    <text x="500" y="276" text-anchor="middle" fill="#c6d3db" font-size="15">Usa la IP local en tu Wi-Fi o la IP de Tailscale desde otra red. La voz usa Tailscale.</text>
+    <text x="500" y="276" text-anchor="middle" fill="#c6d3db" font-size="15">Use the local IP on the same Wi-Fi or the Tailscale IP from another network. Voice uses Tailscale.</text>
   </g>
 </svg>

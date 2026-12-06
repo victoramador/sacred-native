@@ -1,10 +1,10 @@
-# SacredBild para el mando de PC
+# SacredBild controller support for Windows
 
-El parche se aplica al código de SacredBild en la revisión `a9111637b276865d91be3a6d00d7ff9ab995444b`. SacredBild y este parche se distribuyen bajo GPL v3. La compilación genera solo el complemento `ddraw.dll` para Windows x86. [Código original](https://github.com/kirides/sacred-bild/tree/a9111637b276865d91be3a6d00d7ff9ab995444b)
+The patch applies to SacredBild revision `a9111637b276865d91be3a6d00d7ff9ab995444b`. SacredBild and this patch are distributed under GPL v3. The build produces the Windows x86 `ddraw.dll` add-on. [Upstream source](https://github.com/kirides/sacred-bild/tree/a9111637b276865d91be3a6d00d7ff9ab995444b)
 
-Ejecuta `build-controller.ps1` con Git, CMake 4.2 o posterior y Visual Studio 2026 con las herramientas de C++ para Windows x86. El script reúne el binario, el parche y la licencia en `build/sacred-bild-controller`. La primera compilación descarga vcpkg y las dependencias de SacredBild. La compilación no toca la instalación de Sacred Gold.
+Run `build-controller.ps1` with Git, CMake 4.2 or later, and Visual Studio 2026 with the Windows x86 C++ tools. The script puts the binary, patch, and license in `build/sacred-bild-controller`. The first build downloads vcpkg and the SacredBild dependencies. The build leaves your game installation untouched.
 
-Para probar el cambio en una copia del juego, conserva una copia de su `ddraw.dll` y usa el generado por este script. Activa estas preferencias en el `SacredBild.ini` de esa copia.
+To try the patch in a copy of the game, back up its existing `ddraw.dll` and replace it with the DLL produced by the script. Enable these settings in that copy's `SacredBild.ini`.
 
 ```ini
 [Controller]
@@ -12,19 +12,17 @@ Enabled=1
 DualStick=1
 ```
 
-El stick izquierdo desplaza al héroe en el mundo y el derecho mueve el cursor. A o R3 son el clic izquierdo y X es el clic derecho. B o Start cierran o abren el menú y Y abre el inventario en partida. La cruceta navega por los menús y LB o RB cambian de pestaña del inventario. En este modo, los botones que se usan para esas acciones tienen prioridad sobre sus asignaciones clásicas.
+The left stick moves the hero and the right stick moves the cursor. A or R3 is left-click, and X is right-click. B or Start opens or closes the menu. Y opens the inventory during play. The directional pad navigates menus, and LB or RB changes inventory tabs. In this mode, those actions take priority over the classic bindings.
 
-`SacredBild.log` muestra `SacredBild_DualStick_V1: active` cuando el motor reconoce los dos lectores de movimiento necesarios. Si el mando está desactivado o `DualStick=0`, se mantiene el control de SacredBild que corresponda a esa configuración.
+`SacredBild.log` shows `SacredBild_DualStick_V1: active` when the engine recognises the two movement readers it needs. Disabling the controller or setting `DualStick=0` uses the SacredBild controls for that configuration.
 
-En la edición GOG, Windows gestiona el foco durante el arranque. La línea `Startup focus: Windows manages activation without a synchronous wait` confirma que se sustituyeron las dos esperas de foco del ejecutable.
+On the English GOG edition of Sacred Gold 2.28, the add-on removes two indefinite waits when the game tries to obtain window focus. Windows handles activation. The log shows `Startup focus: Windows manages activation without a synchronous wait` when the change applies.
 
-Con el renderizador Direct3D 9, `[Display] ShowFps=1` muestra los fotogramas por segundo en una esquina del juego. El contador no recibe el foco ni la entrada del mando.
+With Direct3D 9, `[Display] ShowFps=1` displays the frame rate in a corner of the game. The counter leaves focus and controller input with the game.
 
-En Sacred Gold 2.28 de GOG en inglés, el complemento elimina las dos esperas indefinidas que podía iniciar el juego al intentar obtener el foco. Windows sigue gestionando la activación de la ventana.
+## Remap buttons
 
-## Remapear botones
-
-En modo `DualStick`, la sección `Controller.Remap` de `SacredBild.ini` permite asignar una acción a cada botón. Una entrada omitida, desconocida o con valor `default` conserva el comportamiento habitual. Usa `none` para desactivar un botón. El juego lee las asignaciones al arrancar. Los dos sticks conservan su función.
+In `DualStick` mode, assign an action to each button in the `Controller.Remap` section of `SacredBild.ini`. Missing entries, unrecognised values, and `default` keep the usual action. Use `none` to disable a button. The game reads the bindings at startup. Both sticks keep their original functions.
 
 ```ini
 [Controller.Remap]
@@ -35,11 +33,11 @@ UP=default
 L3=none
 ```
 
-Los botones son `A B X Y LB RB LT RT BACK START L3 R3 UP DOWN LEFT RIGHT`. Los nombres y valores admiten mayúsculas y minúsculas.
+The button names are `A B X Y LB RB LT RT BACK START L3 R3 UP DOWN LEFT RIGHT`. Names and values are case-insensitive.
 
-- `left-click`, `right-click`, `back`, `pause`, `inventory`, `overview` (Tab) y `world-map` (M).
-- `heal`, `concentration`, `antidote`, `heal-hirelings`, `collect`, `stand-still` y `show-items`.
-- `weapon-1` a `weapon-5` y `art-1` a `art-5`. Seleccionan la ranura. `right-click` ejecuta la habilidad activa.
-- `nav-up`, `nav-down`, `nav-left`, `nav-right`, `previous-tab`, `next-tab`, `left-window` y `right-window` manejan la interfaz según la ventana abierta.
+- `left-click`, `right-click`, `back`, `pause`, `inventory`, `overview` (Tab), and `world-map` (M).
+- `heal`, `concentration`, `antidote`, `heal-hirelings`, `collect`, `stand-still`, and `show-items`.
+- `weapon-1` through `weapon-5` and `art-1` through `art-5` select a slot. Use `right-click` to activate the selected combat art.
+- `nav-up`, `nav-down`, `nav-left`, `nav-right`, `previous-tab`, `next-tab`, `left-window`, and `right-window` navigate the current interface.
 
-`SacredBild.log` indica cuántas asignaciones explícitas cargó con el marcador `SacredBild_ButtonRemap_V1`. La configuración de SacredBild conserva sus propios controles en su pantalla de opciones.
+`SacredBild.log` reports how many explicit bindings it loaded under `SacredBild_ButtonRemap_V1`. The SacredBild settings screen retains its own controls.

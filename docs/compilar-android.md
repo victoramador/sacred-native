@@ -1,34 +1,34 @@
-# Reconstruir Sacred Native para Android
+# Build Sacred Native for Android
 
-Este repositorio permite reconstruir el lanzador y el runtime para teléfonos ARM64. Los archivos del juego se aportan por separado y sus módulos se generan localmente. Para compilar solo el runtime no hace falta instalar Sacred Gold en el equipo de compilación.
+This repository can rebuild the launcher and runtime for ARM64 phones. Players provide the original game files separately, and the game modules are generated locally. Building the runtime itself needs only the tools and dependencies below.
 
-## Herramientas y dependencias
+## Tools and dependencies
 
-- Android SDK con `platforms;android-36` y `build-tools;36.0.0`, Android NDK r30 (`30.0.16248370`), JDK 17, CMake 4.5.1, Ninja y Python 3.13 fueron los insumos de esta compilación en Windows.
-- Extrae Gradle 9.1.0 bajo `build/android-tools`, de forma que exista `build/android-tools/gradle-9.1.0/bin/gradle.bat`. El primer empaquetado descarga Android Gradle Plugin 9.0.0 y las dependencias de autorización de Google. [Distribución oficial de Gradle](https://services.gradle.org/distributions/)
-- Extrae las dos dependencias en un mismo directorio. Se esperan `SDL2-2.32.10` y `freetype-2.13.3` en el primer nivel. También puedes obtener los archivos de los proyectos que los publicaron y comprobar su SHA-256. [SDL2 2.32.10](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10), [FreeType 2.13.3](https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz)
+- The Windows build used Android SDK packages `platforms;android-36` and `build-tools;36.0.0`, Android NDK r30 (`30.0.16248370`), JDK 17, CMake 4.5.1, Ninja, and Python 3.13.
+- Extract Gradle 9.1.0 under `build/android-tools` so that `build/android-tools/gradle-9.1.0/bin/gradle.bat` exists. The first build downloads Android Gradle Plugin 9.0.0 and the Google authentication dependencies. [Official Gradle distributions](https://services.gradle.org/distributions/)
+- Extract both dependencies into the same directory. It must contain `SDL2-2.32.10` and `freetype-2.13.3` at the top level. Verify the SHA-256 hashes against the values below. [SDL2 2.32.10](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) · [FreeType 2.13.3](https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz)
 
 ```text
 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165  SDL2-2.32.10.tar.gz
 0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289  freetype-2.13.3.tar.xz
 ```
 
-## Preparación en el teléfono
+## On-device setup
 
-Al empaquetar el APK de distribución, incluye el preparador local. Se ejecuta en Android cuando el jugador selecciona la carpeta original y guarda el módulo resultante en el almacenamiento privado de la app. El generador, Python y el compilador están dentro del APK. No se envían archivos a un servidor.
+Include the setup tools when packaging the release APK. When a player selects the original game folder, the APK generates the module and saves it in the app's private storage. The generator, Python, and the compiler are bundled in the APK. Game files stay on the device.
 
-Desde la carpeta `android/`, prepara las herramientas con Python 3.11 o posterior. El script descarga los archivos fijados en `device-toolchain.json` y verifica su SHA-256. Usa un directorio con espacio para el NDK y las herramientas.
+In `android/`, prepare the tools with Python 3.11 or later. Set `$ndk` to the absolute path of your Android NDK. The script downloads the versions pinned in `device-toolchain.json` and verifies their SHA-256 hashes. Use a directory with enough space for the NDK and the tools.
 
 ```powershell
 python -B ./tools/release/prepare-device-toolchain.py --ndk "$ndk" `
     --cache "./build/preparer-downloads" --out "./build/on-device-preparer"
 ```
 
-Pasa `-OnDevicePreparer './build/on-device-preparer'` a `android-runtime.ps1`. Consulta las [licencias](../THIRD_PARTY_NOTICES.md) para reconstruir o sustituir los componentes del preparador.
+Pass `-OnDevicePreparer './build/on-device-preparer'` to `android-runtime.ps1`. See the [third-party notices](../THIRD_PARTY_NOTICES.md) when rebuilding or replacing components of the on-device setup tools.
 
-## Compilar y firmar el runtime
+## Build and sign the runtime
 
-Abre PowerShell en la carpeta `android/` del repositorio. Define `$sdk`, `$jdk`, `$ndk`, `$dependencies`, `$cmake` y `$ninja` con rutas absolutas locales. Las primeras cuatro son los directorios de las herramientas y dependencias. Las dos últimas apuntan a `cmake.exe` y `ninja.exe`.
+Open PowerShell in the repository's `android/` directory. Set `$sdk`, `$jdk`, `$ndk`, `$dependencies`, `$cmake`, and `$ninja` to absolute local paths. The first four are directories. The last two point to `cmake.exe` and `ninja.exe`.
 
 ```powershell
 $source = (Get-Location).Path
@@ -38,16 +38,16 @@ $sdlBuild = Join-Path $source 'build/android-sdl'
     "APP_BUILD_SCRIPT=$source/app/SDL-Android.mk" `
     "NDK_APPLICATION_MK=$source/app/SDL-Application.mk" "SACRED_SDL_ROOT=$sdlSource" `
     "NDK_OUT=$sdlBuild/obj" "NDK_LIBS_OUT=$sdlBuild/libs" -j8
-if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de SDL2.' }
+if ($LASTEXITCODE -ne 0) { throw 'SDL2 build failed.' }
 $sdlLibrary = Join-Path $sdlBuild 'libs/arm64-v8a/libSDL2.so'
 & ./tools/release/android-runtime.ps1 -Sdk $sdk -Jdk $jdk -Ndk $ndk `
     -Dependencies $dependencies -CMake $cmake -Ninja $ninja -SdlLibrary $sdlLibrary `
     -OnDevicePreparer "./build/on-device-preparer" -VersionName "0.15" -VersionCode 15
 ```
 
-El script compila el runtime, el adaptador de servidor y SoftFloat en `build/android-runtime-release`. Usa `-BuildDirectory` para elegir otra carpeta y `-VersionName` y `-VersionCode` para fijar la versión. Los módulos de juego no forman parte del resultado público.
+The script builds the runtime, server adapter, and SoftFloat under `build/android-runtime-release`. Use `-BuildDirectory` to choose another folder. Set the version with `-VersionName` and `-VersionCode`. Game modules are generated separately from the release APK.
 
-Para instalar tu propia compilación, firma el APK con una clave local. Añade `-CreateLocalKey` solo al crear tu clave por primera vez y conserva el almacén para las actualizaciones de ese APK.
+To install your own build, sign the APK with a local key. Use `-CreateLocalKey` only when creating the key for the first time, and keep the keystore for future updates.
 
 ```powershell
 & ./tools/release/sign-android.ps1 -Sdk $sdk -Jdk $jdk `
@@ -55,19 +55,19 @@ Para instalar tu propia compilación, firma el APK con una clave local. Añade `
     -SignedApk './build/android-runtime-release/SacredNative-Android.apk' -CreateLocalKey
 ```
 
-Para probar cambios en `libsacred_softfloat.so`, modifica los archivos correspondientes de `third_party/bochs`, reconstruye el runtime y vuelve a firmar el APK con tu clave. El script de empaquetado incorpora las licencias desde las rutas de compilación. Consulta [los avisos de terceros](../THIRD_PARTY_NOTICES.md) para el inventario de licencias.
+To test changes to `libsacred_softfloat.so`, modify the relevant files in `third_party/bochs`, rebuild the runtime, and sign the APK again. The packaging script collects notices from the build inputs. [Third-party notices](../THIRD_PARTY_NOTICES.md)
 
-## Generar tu módulo manualmente para desarrollo
+## Generate a module manually for development
 
-Los APK de desarrollo construidos sin `-OnDevicePreparer` siguen admitiendo la importación manual de módulos. Desde la carpeta `android/`, usa [build_android_user_modules.py](../android/tools/release/build_android_user_modules.py) con tu instalación compatible de GOG en Windows. Define `$game` con la ruta de esa instalación y `$apk` con la del APK público que vas a usar. Crea la salida en una carpeta privada y selecciona el ZIP generado en la opción de módulos del lanzador Android. La app solicita también los datos instalados del juego.
+Development APKs built without `-OnDevicePreparer` still accept manually built modules. From `android/` on Windows, run [build_android_user_modules.py](../android/tools/release/build_android_user_modules.py) with your compatible GOG installation. Set `$game` to the installation path and `$apk` to the APK you plan to use. Write the ZIP to a private folder and select it in the Android launcher's module import screen. The app also asks for the original game data.
 
 ```powershell
 python -B ./tools/release/build_android_user_modules.py --assets "$game" --ndk "$ndk" `
     --runtime-apk "$apk" --out './build/private/SacredNative-modulos.zip'
 ```
 
-Para montar partidas desde el móvil, añade `--host` y ten el ejecutable `GameServer.exe` original en tu instalación. El script incorpora al ZIP privado el módulo de servidor generado desde él.
+To host games from the phone, add `--host` and make sure your original `GameServer.exe` is in the game installation. The script generates a server module from that file and adds it to the private ZIP.
 
-Después de actualizar el APK, puedes reemplazar tus módulos desde **Ajustes → Juego → Importar módulos generados en tu PC**. Genera el ZIP con el APK que usarás en el móvil.
+After updating a development APK, replace your modules from **Settings → Game → Import your locally built modules**. Generate the ZIP using the same APK you will install on the phone.
 
-El traductor usa direcciones relativas, longitudes de instrucciones y hashes de archivos recogidos en `data/recipe.json.gz`. Los bytes de cada instrucción se leen de la copia local del jugador. Conserva los archivos del juego, los módulos generados y los almacenes de firma fuera de la distribución.
+The translator uses relative addresses, instruction lengths, and hashes from `data/recipe.json.gz`. It reads the actual instruction bytes from the player's files. Keep those files, generated modules, and signing keystores private.

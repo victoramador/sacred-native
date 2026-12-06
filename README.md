@@ -1,72 +1,72 @@
-<p align="center"><img src="assets/sacred-native-256.png" width="100" alt="Emblema de Sacred Native"></p>
+<p align="center"><img src="assets/sacred-native-256.png" width="100" alt="Sacred Native emblem"></p>
 
-# Sacred Native para Android y Windows
+# Sacred Native for Android and Windows
 
-Lanzadores para usar tu copia original de **Sacred Gold 2.28** en Windows y Android ARM64. El proyecto incorpora un lanzador, ajustes de pantalla y control, partidas en red local o privada, chat de proximidad y sincronización opcional de guardados.
+Play your own copy of **Sacred Gold 2.28** on Windows or ARM64 Android. Sacred Native adds display and control settings, local and private multiplayer, proximity voice chat, and optional cross-device save sync.
 
-[Descargar para Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Descargar para Android](https://github.com/victoramador/sacred-native/releases/download/v0.15-android/SacredNative-Android-arm64.apk) · [Instalación](#instalación) · [Multijugador](#multijugador) · [Chat de proximidad](#chat-de-proximidad) · [Google Drive](#guardados-en-google-drive) · [Pantalla y controles](#pantalla-texturas-y-controles) · [Código y compilación](#código-y-compilación)
+[Download for Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) Â· [Download for Android](https://github.com/victoramador/sacred-native/releases/download/v0.15-android/SacredNative-Android-arm64.apk) Â· [Installation](#installation) Â· [Multiplayer](#multiplayer) Â· [Proximity voice chat](#proximity-voice-chat) Â· [Google Drive](#google-drive-save-sync) Â· [Display and controls](#display-textures-and-controls) Â· [Source and builds](#source-and-builds)
 
-## Instalación
+## Installation
 
-Cada jugador necesita su propia instalación compatible. Usa la carpeta que contiene `Sacred.exe`, `granny.dll`, `tincat2.dll` y los datos del juego. Los paquetes públicos contienen el lanzador y sus componentes. Los archivos del juego y los packs HD salen de la copia de cada jugador.
+Each player needs their own compatible installation. Use the folder that contains `Sacred.exe`, `granny.dll`, `tincat2.dll`, and the game data. The downloads contain the launcher and its components. Game files and HD texture packs come from each player's copy.
 
 ### Windows
 
-![Instalación en Windows: extrae el ZIP, selecciona tu copia original y pulsa Jugar.](docs/img/instalacion.svg)
+![Windows setup. Extract the ZIP, select your original installation, and click Play.](docs/img/instalacion.svg)
 
-1. [Descarga SacredGold-Windows.zip](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) y extrae todo el contenido.
-2. Abre **SacredGold-Launcher-PC.exe**. Requiere Windows de 64 bits con .NET Framework 4.8.
-3. En **Juego**, selecciona tu instalación original de Sacred Gold 2.28 y pulsa **Jugar**. El lanzador abre el ejecutable de tu instalación. Si tu edición exige el disco o su cliente de tienda, sigue el inicio habitual de esa edición.
-4. Si necesitas resoluciones adicionales, texturas HD o remapeo del mando, instala el complemento opcional incluido en **SacredBild-PC.zip**. [Instrucciones del complemento](windows/launcher/SacredBild-PC.md)
+1. [Download SacredGold-Windows.zip](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) and extract all files.
+2. Open **SacredGold-Launcher-PC.exe**. It requires 64-bit Windows with .NET Framework 4.8.
+3. In **Game**, select your original Sacred Gold 2.28 installation and click **Play**. The launcher starts your game's executable. Use your edition's normal disc or store client if it requires one.
+4. For additional resolutions, HD textures, or controller remapping, install the optional add-on from **SacredBild-PC.zip**. [Add-on instructions](windows/launcher/SacredBild-PC.md)
 
-El lanzador acepta el ejecutable verificado y archivos originales con los metadatos de Sacred Gold 2.28. El chat de proximidad requiere el ejecutable verificado de la edición inglesa. Las funciones adicionales de SacredBild dependen de la compatibilidad con tu edición.
+The launcher accepts the verified executable and original executables with matching Sacred Gold 2.28 version metadata. Proximity voice chat requires the verified English executable. Additional SacredBild features depend on your edition.
 
 ### Android
 
-1. [Descarga e instala el APK firmado](https://github.com/victoramador/sacred-native/releases/download/v0.15-android/SacredNative-Android-arm64.apk). Necesitas un móvil ARM64 con Android 8 o posterior y OpenGL ES 3.2.
-2. Abre Sacred Native y pulsa **Elegir datos del juego**. Selecciona la carpeta de tu copia original en el teléfono. También puedes seleccionar un ZIP con los archivos del juego en su raíz.
-3. Deja abierta la aplicación mientras prepara el juego. La primera preparación puede durar más de media hora, según el teléfono. Cuando aparezca **Jugar**, el módulo estará listo. Los siguientes inicios reutilizan la preparación guardada.
+1. [Download and install the signed APK](https://github.com/victoramador/sacred-native/releases/download/v0.15-android/SacredNative-Android-arm64.apk). It requires an ARM64 phone with Android 8 or later and OpenGL ES 3.2.
+2. Open Sacred Native and tap **Import your copy of the game**. Select the folder containing your original copy on the phone. You can also select a ZIP with the game files at its root.
+3. Keep the app open while it prepares the game. The initial setup can take more than half an hour, depending on the phone. Tap **Play** when it appears. Later launches reuse the prepared module.
 
-Todo el proceso se ejecuta en Android. Los archivos originales y los módulos se quedan en el dispositivo. Para alojar una partida, selecciona también el `GameServer.exe` compatible si falta en la carpeta.
+The entire setup runs on Android. Your original files and the generated modules stay on the device. To host a game, select your compatible `GameServer.exe` if it is missing from the imported folder.
 
-**Compatibilidad.** Esta versión usa los ejecutables de la edición inglesa de Sacred Gold 2.28 que coinciden con la receta del motor. Se ha comprobado con los archivos de referencia de GOG. Se elige una carpeta local y el APK no exige instalar GOG Galaxy ni tener sesión en una tienda. Los ejecutables de otras ediciones, incluida la copia con versión interna 2.0.2.58, necesitan su propia adaptación.
+**Compatibility.** This release needs the English Sacred Gold 2.28 executables that match the engine's translation recipe. The GOG reference files were used to verify module generation and loading. Select a local folder to get started. The APK requires neither GOG Galaxy nor a store sign-in. Other executables, including internal version 2.0.2.58, need separate support.
 
-## Multijugador
+## Multiplayer
 
-![La partida privada conecta clientes Android y Windows al anfitrión Android por TCP 2006. La voz viaja por UDP 24606 y requiere el código de la sala.](docs/img/multijugador.svg)
+![Android and Windows players connect to a private Android-hosted game over TCP 2006. Voice uses UDP 24606 and the room code.](docs/img/multijugador.svg)
 
-- **Mismo Wi-Fi o red local.** Crea una sala en Android o desde **Multiplayer → Local Network** en Windows. Los invitados pueden usar la lista LAN o **Unirse por dirección** en sus lanzadores. Para una sala creada en Android usa su IP local, el puerto TCP **2006** y la misma dificultad.
-- **Otra red o móvil con datos.** Conecta a todos a la misma red privada de Tailscale o comparte el dispositivo anfitrión. Crea la sala en Android y comparte su IPv4 de Tailscale, puerto **2006** y dificultad. Cada invitado abre **Unirse por dirección** y luego selecciona **Partida privada** en **Multiplayer → Local Network** dentro del juego.
-- **Hasta cuatro jugadores** en el servidor Android, incluido el anfitrión. Déjalo abierto hasta terminar. Para detenerlo usa **Crear partida → Detener servidor**.
+- **Same Wi-Fi or local network.** Host on Android or use **Multiplayer â†’ Local Network** on Windows. Guests can use the LAN list or **Join by address** in their launcher. For Android-hosted games, use the phone's local IP address, TCP port **2006**, and the host's difficulty setting.
+- **Different networks or mobile data.** Connect everyone to the same private Tailscale network or share the host device. Host the game on Android and share its Tailscale IPv4 address, port **2006**, and difficulty. Guests choose **Join by address** and then **Private game** under **Multiplayer â†’ Local Network** in Sacred.
+- **Up to four players** can join an Android-hosted game, including the host. Keep it running until everyone is done. To close it, use **Host a game â†’ Stop server**.
 
-La [guía multijugador](docs/guia-multijugador-sacred-gold.md) incluye ejemplos, instrucciones de conexión por datos y solución de problemas.
+The [multiplayer guide](docs/guia-multijugador-sacred-gold.md) covers connection examples, mobile data, and troubleshooting.
 
-## Chat de proximidad
+## Proximity voice chat
 
-El anfitrión Android elige un modo en **Ajustes → Sonido**, abre la partida privada y comparte el **código de voz** con sus invitados. La voz usa **UDP 24606** dentro de Tailscale y depende de la distancia entre los personajes.
+On Android, the host chooses a voice mode under **Settings â†’ Sound**, starts the private game, and shares the **voice code** with guests. Voice runs over **UDP 24606** inside Tailscale. What you can hear depends on the distance between characters.
 
-- **Desactivado.** No participa en el chat.
-- **Pulsar para hablar.** Mantén **Hablar** en Android o **F10** en Windows. El asistente Windows permite cambiar la tecla.
-- **Micrófono siempre activo.** Habla con el juego en primer plano y el permiso de micrófono concedido.
+- **Off.** Voice chat is disabled.
+- **Push to talk.** Hold **Talk** on Android or **F10** on Windows. You can change the key in the Windows voice companion.
+- **Microphone always on.** Grant microphone permission and keep the game in the foreground.
 
-En Android, pega el código en **Unirse por dirección**. En Windows, abre **Sonido → Abrir chat de proximidad**, indica la IP del anfitrión y el código, selecciona el modo y pulsa **Activar voz**. Los personajes deben estar en la misma sala y cerca para oírse. Cuando se alejan, la voz deja de llegar.
+On Android, enter the code under **Join by address**. On Windows, open **Sound â†’ Open proximity voice**, enter the host's IP and voice code, choose a mode, and click **Activar voz** (Enable voice). Players can hear each other when their characters are close in the same game. Voice cuts out as they move apart.
 
-## Guardados en Google Drive
+## Google Drive save sync
 
-En ambos lanzadores abre **Juego → Google Drive → Conectar Google Drive** e inicia sesión con la misma cuenta. Guarda dentro del juego, vuelve al lanzador y deja que termine la sincronización antes de jugar en el otro equipo. **Sincronizar ahora** también funciona con el juego cerrado.
+In both launchers, open **Game â†’ Google Drive â†’ Connect Google Drive** and sign in to the same account. Save in-game, return to the launcher, and wait for sync to finish before switching devices. You can also use **Sync now** while the game is closed.
 
-Las partidas de campaña y los héroes exportados se guardan en **Mi unidad → Sacred Native → Guardados**. Si dos dispositivos modifican la misma ranura antes de sincronizar, el lanzador conserva las dos versiones. La versión publicada de Windows incluye la configuración para iniciar sesión. Las compilaciones propias necesitan su configuración OAuth. [Guía de guardados](docs/guardar-en-google-drive.md) · [Política de privacidad](https://victoramador.github.io/sacred-native-drive/privacidad.html)
+Campaign saves and exported heroes appear in **My Drive â†’ Sacred Native â†’ Guardados**. If both devices change the same slot before syncing, the launcher keeps both versions. The published Windows build is configured for sign-in. Custom builds need their own OAuth configuration. [Save sync guide](docs/guardar-en-google-drive.md) Â· [Privacy policy](https://victoramador.github.io/sacred-native-drive/privacidad.html#english)
 
-## Pantalla, texturas y controles
+## Display, textures, and controls
 
-- **Android.** En **Pantalla** puedes ajustar resolución, escala de interfaz y texturas. En **Controles** puedes reorganizar los botones táctiles y asignar acciones a un mando. En las opciones de juego puedes habilitar el ataque continuo sobre el objetivo elegido o la respuesta automática mientras el personaje está inactivo. Las órdenes del jugador tienen prioridad.
-- **Windows con SacredBild.** **Pantalla** ofrece perfiles 21:9 y 32:9, incluido **5120 × 1440**, modos de ventana y packs 2× y 4×. Los [packs HD de Windows](windows/README.md#texturas-hd) se generan desde tu instalación y cubren terreno, objetos y materiales de personajes y enemigos.
-- **Mando.** Con el perfil de dos sticks, el izquierdo mueve al personaje, el derecho mueve el cursor y **R3** hace clic izquierdo con la asignación predeterminada. Se pueden asignar acciones como pociones, clics, inventario y mapa. El lanzador ofrece etiquetas de Xbox y PlayStation.
+- **Android.** Adjust resolution, UI scale, and textures in **Display**. Rearrange touch buttons and map gamepad actions in **Controls**. The game settings let you enable continuous attacks on a selected target or automatic defence while idle. Player commands take priority.
+- **Windows with SacredBild.** **Display** offers 21:9 and 32:9 presets, including **5120 Ã— 1440**, window modes, and 2Ã— and 4Ã— textures. [Windows HD packs](windows/README.md#hd-textures) use your own installation to improve terrain, objects, and character and enemy materials.
+- **Gamepad.** In dual-stick mode, the left stick moves the character, the right stick moves the cursor, and **R3** is left-click by default. You can assign actions such as potions, mouse clicks, inventory, and map. The launcher offers Xbox and PlayStation button labels.
 
-## Código y compilación
+## Source and builds
 
-- [**android/**](android/) contiene la app Java, el motor C/C++ para ARM64 y el generador local de módulos. [Compilar Android](docs/compilar-android.md)
-- [**windows/**](windows/) contiene el lanzador de .NET, el asistente de voz, las herramientas de texturas y el parche de SacredBild. [Compilar Windows](windows/README.md)
-- [**docs/**](docs/) reúne las guías comunes. [**assets/**](assets/) contiene el logotipo que comparten los dos lanzadores.
+- [**android/**](android/) contains the Java app, the C/C++ ARM64 runtime, and the local module generator. [Build Android](docs/compilar-android.md)
+- [**windows/**](windows/) contains the .NET launcher, voice companion, texture tools, and SacredBild patch. [Build Windows](windows/README.md)
+- [**docs/**](docs/) contains the shared guides. [**assets/**](assets/) contains the logo used by both launchers.
 
-El proyecto parte de [Sacred Native de Drashi](https://github.com/Drashi/sacred-native), revisión [62a7447](https://github.com/Drashi/sacred-native/commit/62a7447). Es un proyecto independiente de los titulares de Sacred Gold. El código propio se distribuye bajo GPL-3.0-o-posterior. [Licencia](LICENSE) · [Avisos de terceros](THIRD_PARTY_NOTICES.md)
+This project builds on [Drashi's Sacred Native](https://github.com/Drashi/sacred-native) at revision [62a7447](https://github.com/Drashi/sacred-native/commit/62a7447). It is independent of the Sacred Gold rights holders. Project code is licensed under GPL-3.0-or-later. [License](LICENSE) Â· [Third-party notices](THIRD_PARTY_NOTICES.md)

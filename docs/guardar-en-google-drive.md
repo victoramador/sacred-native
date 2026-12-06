@@ -1,21 +1,21 @@
-# Guardados de Sacred Native en Google Drive
+# Sacred Native saves on Google Drive
 
-## Conectar y jugar
+## Connect and play
 
-1. En el lanzador de Windows y en el de Android, abre **Juego → Google Drive → Conectar Google Drive**.
-2. Inicia sesión con la misma cuenta en ambos equipos. El lanzador crea **Mi unidad → Sacred Native → Guardados** al vincular la cuenta. Las versiones de cada ranura aparecen como archivos `GAME01 - vN - huella.PAK` o `HERO00 - vN - huella.PAX`.
-3. Guarda dentro del juego y vuelve al lanzador con la opción de salir del juego. Espera el mensaje de sincronización antes de jugar en el otro equipo. El lanzador también sincroniza antes de abrir el juego. Puedes iniciar la sincronización en cualquier momento con **Sincronizar ahora** mientras el juego esté cerrado.
+1. Open **Game → Google Drive → Connect Google Drive** in the Windows and Android launchers.
+2. Sign in to the same account on both devices. The launcher creates **My Drive → Sacred Native → Guardados**. Slot versions appear as `GAME01 - vN - hash.PAK` or `HERO00 - vN - hash.PAX`.
+3. Save in-game and exit to the launcher. Wait for the sync message before playing on the other device. The launcher also syncs before opening the game. Use **Sync now** whenever the game is closed.
 
-La sincronización abarca partidas de campaña y héroes exportados. Cada jugador aporta su instalación compatible de Sacred Gold 2.28 de GOG en inglés por separado. Los guardados usan el espacio de tu cuenta de Drive. El proyecto utiliza el nivel estándar de la API de Drive, gratuito dentro de sus cuotas. [Cuotas de Google Drive API](https://developers.google.com/workspace/drive/api/guides/quotas)
+Sync covers campaign saves and exported heroes. Each player supplies their own compatible installation. Saves use your Google Drive storage. The integration uses the standard Drive API tier, which is free within its quotas. [Google Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
 
-Si modificas la misma ranura en los dos equipos antes de sincronizar, el lanzador conserva ambas versiones y mantiene la partida local en su ranura. Puedes sacar las alternativas con **Abrir copias protegidas** en Windows o **Exportar copias protegidas** en Android.
+If both devices change the same slot before syncing, the launcher keeps both versions and leaves the local save in its slot. Retrieve the alternatives with **Open save backups** on Windows or **Export save backups** on Android.
 
-Al actualizar desde 0.13, vuelve a pulsar **Conectar Google Drive** para autorizar el permiso de la carpeta visible. Los guardados que estén descargados en el equipo se podrán subir a la nueva carpeta. Los archivos que solo estén en el espacio oculto de 0.13 se pueden descargar con esa versión antes de actualizar. Usa primero el equipo que tenga el guardado que quieras continuar.
+When upgrading from 0.13, click **Connect Google Drive** again to grant access to the visible folder. Saves already downloaded to a device can be uploaded to the new folder. Use version 0.13 to download any saves that exist only in its hidden storage before upgrading. Start with the device that has the save you want to continue.
 
-**Desconectar Google Drive** desactiva la sincronización en el lanzador. Para retirar el consentimiento de la cuenta, usa [Conexiones con aplicaciones de terceros](https://myaccount.google.com/connections).
+Use **Disconnect Google Drive** to stop sync in the launcher. You can revoke the grant in your Google account. [Third-party connections](https://myaccount.google.com/connections)
 
-## Compilar una distribución con Drive
+## Build a distribution with Drive support
 
-Esta configuración es del responsable de la distribución. Registra los clientes **Desktop app** y **Android** en el mismo proyecto de Google Cloud con Drive API habilitada y el alcance `https://www.googleapis.com/auth/drive.file`. Registra Android con el identificador de paquete y la huella SHA‑1 de la firma de la compilación. Para distribuir a cuentas de Google fuera de la lista de prueba, completa la información de marca y el proceso de publicación de OAuth. [Clientes OAuth](https://developers.google.com/workspace/guides/create-credentials) · [Publicación OAuth](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview)
+The distributor configures Drive. Register **Desktop app** and **Android** clients in the same Google Cloud project, enable the Drive API, and use the `https://www.googleapis.com/auth/drive.file` scope. Register Android with the package identifier and the SHA-1 fingerprint of the build's signing certificate. To allow Google accounts outside the test list, complete the branding setup and publish the OAuth app. [OAuth clients](https://developers.google.com/workspace/guides/create-credentials) · [OAuth publication](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview)
 
-Al empaquetar Windows, pasa `-DriveDesktopConfig` con el JSON del cliente **de escritorio destinado a esa distribución**. El ejecutable incorpora esa configuración de aplicación nativa. Los tokens de usuario y las claves de firma se mantienen fuera del ejecutable y del ZIP de fuentes.
+When packaging Windows, pass `-DriveDesktopConfig` with the desktop client JSON for that distribution. The executable embeds the native app configuration. Keep user tokens and signing keys outside the executable and the source ZIP.
