@@ -2,7 +2,7 @@
 
 ## Qué necesita cada jugador
 
-- Usa la edición inglesa de **Sacred Gold de GOG, versión 2.28**, que comprueban estos lanzadores. En Android importa los datos de tu copia. En Windows abre el lanzador y elige la carpeta que contiene `Sacred.exe` y los datos del juego.
+- En Android, la versión de desarrollo usa los archivos compatibles con la receta de **Sacred Gold 2.28 de GOG en inglés**. En Windows, abre el lanzador y elige tu instalación original de Sacred Gold 2.28, en la carpeta que contiene `Sacred.exe` y los datos del juego.
 - Para crear la sala desde Android necesitas la opción **Crear partida**, el archivo `GameServer.exe` de esa instalación y el ZIP de módulos generado con `--host`. [Preparar los módulos de Android](compilar-android.md) En Windows puedes crear una sala LAN desde el menú original de Sacred.
 - El anfitrión debe compartir la dirección que corresponda a la red y la dificultad elegida. El servidor de Android usa el puerto **TCP 2006** y admite hasta cuatro jugadores en total.
 
@@ -37,7 +37,7 @@ Para unirse por dirección a una sala de Windows, confirma el puerto TCP que esc
 
 1. El anfitrión Android activa **Pulsar para hablar** o **Micrófono siempre activo** en **Ajustes → Sonido**, abre la partida privada y comparte el código de 32 caracteres con los invitados. El código corresponde a esa partida y sirve para la voz. La invitación o el permiso de Tailscale se gestiona por separado.
 2. En el **Android invitado**, habilita un modo de voz en **Ajustes → Sonido**. Pega el código en **Unirse por dirección** y usa la IPv4 de Tailscale del anfitrión. Concede acceso al micrófono para hablar. En modo **Pulsar para hablar**, mantén pulsado **Hablar** durante la partida.
-3. En **Windows**, abre **Sonido → Abrir chat de proximidad**. En la aplicación de voz, indica la IPv4 de Tailscale del anfitrión y el código de voz. Elige un modo y pulsa **Activar voz**. El puerto TCP predeterminado es `2006`; si usas otro, escríbelo junto a la IP (`IPv4:puerto`). Con **Pulsar para hablar**, mantén **F10** o la tecla escogida en esa aplicación.
+3. En **Windows**, el chat requiere el ejecutable verificado de Sacred Gold 2.28 en inglés. Abre **Sonido → Abrir chat de proximidad**. En la aplicación de voz, indica la IPv4 de Tailscale del anfitrión y el código de voz. Elige un modo y pulsa **Activar voz**. El puerto TCP predeterminado es `2006`; si usas otro, escríbelo junto a la IP (`IPv4:puerto`). Con **Pulsar para hablar**, mantén **F10** o la tecla escogida en esa aplicación.
 4. Entrad en la misma partida y acercaos en el juego para probar el sonido. Cada jugador debe mantener el juego en primer plano para participar en la voz. El anfitrión Android debe seguir en la partida para que el audio circule. El chat usa **UDP 24606** dentro de Tailscale.
 
 ## Si falla la conexión

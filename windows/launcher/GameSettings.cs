@@ -16,7 +16,7 @@ namespace SacredWindows
 
     public sealed class GameSettings
     {
-        private const string GogSha256 = "DB9B86A44C8C1CC8C5ED9E3F427121AB8B4ED62760861E58995F10AF9D971E74";
+        private const string KnownClientSha256 = "DB9B86A44C8C1CC8C5ED9E3F427121AB8B4ED62760861E58995F10AF9D971E74";
         private const string DisplaySection = "Display";
 
         private static readonly Option[] StockOptions = {
@@ -48,6 +48,7 @@ namespace SacredWindows
         public string Folder { get; private set; }
         public string Executable { get; private set; }
         public bool Supported { get; private set; }
+        public bool KnownClient { get; private set; }
         public bool HasSacredBild { get; private set; }
         public bool HasDualStick { get; private set; }
         public bool HasFpsOverlay { get; private set; }
@@ -66,7 +67,8 @@ namespace SacredWindows
             catch (NotSupportedException) { return; }
             catch (PathTooLongException) { return; }
             Executable = Path.Combine(Folder, "Sacred.exe");
-            Supported = IsGogClient() && File.Exists(Path.Combine(Folder, "granny.dll")) &&
+            KnownClient = IsKnownClient();
+            Supported = (KnownClient || IsOriginalClient()) && File.Exists(Path.Combine(Folder, "granny.dll")) &&
                 File.Exists(Path.Combine(Folder, "tincat2.dll")) && File.Exists(Path.Combine(Folder, "PAK", "texture.pak"));
             string directDraw = Path.Combine(Folder, "ddraw.dll");
             if (File.Exists(directDraw))
@@ -104,14 +106,29 @@ namespace SacredWindows
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        private bool IsGogClient()
+        private bool IsOriginalClient()
+        {
+            if (!File.Exists(Executable)) return false;
+            try
+            {
+                var version = FileVersionInfo.GetVersionInfo(Executable);
+                return String.Equals(version.OriginalFilename, "Sacred.exe", StringComparison.OrdinalIgnoreCase) &&
+                    version.FileMajorPart == 2 && version.FileMinorPart == 0 &&
+                    version.FileBuildPart == 2 && version.FilePrivatePart == 28;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+        }
+
+        private bool IsKnownClient()
         {
             if (!File.Exists(Executable)) return false;
             try
             {
                 using (FileStream binary = File.OpenRead(Executable))
                 using (SHA256 sha = SHA256.Create())
-                    return BitConverter.ToString(sha.ComputeHash(binary)).Replace("-", "") == GogSha256;
+                    return BitConverter.ToString(sha.ComputeHash(binary)).Replace("-", "") == KnownClientSha256;
             }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
@@ -301,7 +318,7 @@ namespace SacredWindows
         private void RequireSupported()
         {
             if (!Supported || !File.Exists(Executable))
-                throw new InvalidOperationException("Selecciona una instalación completa de Sacred Gold 2.28 de GOG en inglés.");
+                throw new InvalidOperationException("Selecciona una instalación completa de Sacred Gold 2.28.");
         }
 
         internal void EnsureNotRunning(bool anyInstallation = false)

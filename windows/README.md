@@ -1,5 +1,7 @@
 # Windows
 
+[Descargar el lanzador listo para usar](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Instalación](../README.md#windows)
+
 Desde la raíz del repositorio, abre PowerShell en Windows de 64 bits con .NET Framework 4.8. El script compila `SacredGold-Launcher-PC.exe` y `SacredVoice.exe` y prepara `build/public-release/SacredGold-Windows.zip`.
 
 ```powershell

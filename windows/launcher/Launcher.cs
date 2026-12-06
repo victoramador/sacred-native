@@ -533,7 +533,8 @@ namespace SacredWindows
                 value => voiceModeEdit = (VoiceMode)int.Parse(value, CultureInfo.InvariantCulture));
             VolumeSlider("voice_receive", 100, voiceVolumeEdit ?? preferences.ReceiveVolume, value => voiceVolumeEdit = value);
             VolumeSlider("mic_gain", 200, micGainEdit ?? preferences.MicrophoneGain, value => micGainEdit = value, 100);
-            Button(T("voice"), delegate { OpenVoice(voice); }, !occupied || gameOpen);
+            Button(T("voice"), delegate { OpenVoice(voice); }, game.KnownClient && (!occupied || gameOpen));
+            if (!game.KnownClient) Note(T("voice_client_unsupported"));
             Note(T("voice_hint"));
         }
 

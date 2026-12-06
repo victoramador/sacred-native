@@ -1,13 +1,9 @@
-Sacred Gold para Windows
+Sacred Native para Windows
 
 1. Extrae todo el ZIP en una carpeta donde puedas escribir.
-2. Abre SacredGold-Launcher-PC.exe y elige tu instalación de Sacred Gold 2.28 de GOG. Puedes cambiar la carpeta desde el propio lanzador.
-3. Pulsa Jugar. Los ajustes y partidas que ya tengas siguen en tu instalación y en el perfil habitual del juego.
+2. Abre SacredGold-Launcher-PC.exe y selecciona la instalación original de Sacred Gold 2.28.
+3. Pulsa Jugar. Si tu edición usa el disco o su cliente de tienda, sigue el inicio habitual de esa edición.
 
-El lanzador requiere Windows de 64 bits con .NET Framework 4.8. El archivo SacredVoice.exe es el asistente opcional de voz de proximidad. Ábrelo desde la sección En línea del lanzador. Para usarlo, conéctate a la misma VPN privada que el anfitrión, introduce su dirección Tailscale y el código de voz de la partida. El modo inicial usa pulsar para hablar.
+El lanzador requiere Windows de 64 bits con .NET Framework 4.8. El complemento opcional SacredBild-PC.zip se instala por separado y añade ajustes de pantalla y mando en las ediciones compatibles. El chat de proximidad usa SacredVoice.exe y pide el ejecutable de juego verificado. Desde Juego → Google Drive puedes sincronizar las partidas autorizando tu propia cuenta.
 
-Los ajustes adicionales de pantalla y mando se muestran cuando el lanzador reconoce una versión compatible de SacredBild en tu instalación. Si tienes SacredBild-PC.zip en esta carpeta, sigue sus instrucciones para instalar el complemento. Después puedes elegir Pantalla, 5120 × 1440 · 32:9 y Pantalla completa para un monitor de esa resolución. Necesitas tu propia instalación del juego. Este ZIP incluye el lanzador, el asistente de voz, y la licencia GPL v3 en LICENSE.txt. El código fuente está en el repositorio de Sacred Native.
-
-En Pantalla también están los perfiles 21:9 hasta 5120 × 2160. En Juego → Google Drive, pulsa Conectar Google Drive e inicia sesión con la misma cuenta en ambos equipos. GUARDADOS-GOOGLE-DRIVE.md explica cómo continuar las partidas entre Windows y Android.
-
-Para recompilar ambos programas, ejecuta windows/scripts/package.ps1 desde la raíz del repositorio con PowerShell en Windows: https://github.com/victoramador/sacred-native. Usa -SacredBildZip ../SacredBild-PC.zip para volver a incluir el complemento. El resultado estará en build/public-release.
+Guía, código correspondiente y licencia: https://github.com/victoramador/sacred-native

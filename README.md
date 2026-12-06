@@ -2,29 +2,28 @@
 
 # Sacred Native para Android y Windows
 
-Juega a tu copia de **Sacred Gold 2.28 de GOG en inglés** en Android ARM64 o en Windows. El proyecto incorpora un lanzador, ajustes de pantalla y control, partidas en red local o privada, chat de proximidad y sincronización opcional de guardados.
+Lanzadores para usar tu copia original de **Sacred Gold 2.28** en Windows y desarrollar el port para Android ARM64. El proyecto incorpora un lanzador, ajustes de pantalla y control, partidas en red local o privada, chat de proximidad y sincronización opcional de guardados.
 
-[Instalación](#instalación) · [Multijugador](#multijugador) · [Chat de proximidad](#chat-de-proximidad) · [Google Drive](#guardados-en-google-drive) · [Pantalla y controles](#pantalla-texturas-y-controles) · [Código y compilación](#código-y-compilación)
+[Descargar para Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Instalación](#instalación) · [Multijugador](#multijugador) · [Chat de proximidad](#chat-de-proximidad) · [Google Drive](#guardados-en-google-drive) · [Pantalla y controles](#pantalla-texturas-y-controles) · [Código y compilación](#código-y-compilación)
 
 ## Instalación
 
-![Flujo de instalación. La copia GOG se selecciona en Windows y se usa para preparar los datos y módulos privados de Android.](docs/img/instalacion.svg)
-
-Cada jugador necesita su propia instalación compatible. Usa la carpeta que contiene `Sacred.exe`, `granny.dll`, `tincat2.dll` y los datos del juego. Para **alojar una sala desde el móvil**, necesitas además el `GameServer.exe` de esa edición. Los datos, los módulos generados y los packs HD se preparan localmente.
+Cada jugador necesita su propia instalación compatible. Usa la carpeta que contiene `Sacred.exe`, `granny.dll`, `tincat2.dll` y los datos del juego. Los paquetes públicos contienen el lanzador y sus componentes. Los archivos del juego y los packs HD salen de la copia de cada jugador.
 
 ### Windows
 
-1. Compila el ZIP con las instrucciones de [Windows](windows/README.md).
-2. Extrae el ZIP completo en una carpeta donde puedas escribir. Abre **SacredGold-Launcher-PC.exe**. Requiere Windows de 64 bits con .NET Framework 4.8.
-3. En **Juego**, selecciona tu instalación de GOG y pulsa **Jugar**. El lanzador abre el ejecutable de tu instalación.
-4. Si necesitas resoluciones adicionales, texturas HD o remapeo del mando, instala el complemento opcional [SacredBild](windows/launcher/SacredBild-PC.md). El ZIP del lanzador lleva **SacredVoice.exe** para la voz.
+![Instalación en Windows: extrae el ZIP, selecciona tu copia original y pulsa Jugar.](docs/img/instalacion.svg)
+
+1. [Descarga SacredGold-Windows.zip](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) y extrae todo el contenido.
+2. Abre **SacredGold-Launcher-PC.exe**. Requiere Windows de 64 bits con .NET Framework 4.8.
+3. En **Juego**, selecciona tu instalación original de Sacred Gold 2.28 y pulsa **Jugar**. El lanzador abre el ejecutable de tu instalación. Si tu edición exige el disco o su cliente de tienda, sigue el inicio habitual de esa edición.
+4. Si necesitas resoluciones adicionales, texturas HD o remapeo del mando, instala el complemento opcional incluido en **SacredBild-PC.zip**. [Instrucciones del complemento](windows/launcher/SacredBild-PC.md)
+
+El lanzador acepta el ejecutable verificado y archivos originales con los metadatos de Sacred Gold 2.28. El chat de proximidad requiere el ejecutable verificado de la edición inglesa. Las funciones adicionales de SacredBild dependen de la compatibilidad con tu edición.
 
 ### Android
 
-1. Compila y firma el APK para un móvil **ARM64 con Android 8 o posterior** y OpenGL ES 3.2 siguiendo la [guía de Android](docs/compilar-android.md).
-2. En un PC con Python y el NDK indicado en la guía, genera el ZIP privado de módulos con `build_android_user_modules.py`. Añade `--host` si vas a alojar desde Android. Usa tu instalación de GOG y el APK que instalarás.
-3. Instala el APK firmado. Abre Sacred Native, selecciona los datos de tu juego con el selector de Android e importa el ZIP desde **Ajustes → Juego → Importar módulos generados en tu PC**. Pulsa **Jugar**.
-4. La importación comprueba que los archivos y los módulos son compatibles. Si actualizas a un APK que necesita módulos nuevos, vuelve a generarlos con ese APK e impórtalos desde el mismo menú.
+La descarga pública de Android está pendiente de completar y verificar la preparación de los archivos originales directamente en el móvil. La [guía de desarrollo de Android](docs/compilar-android.md) describe la versión de fuentes disponible actualmente.
 
 ## Multijugador
 
@@ -50,7 +49,7 @@ En Android, pega el código en **Unirse por dirección**. En Windows, abre **Son
 
 En ambos lanzadores abre **Juego → Google Drive → Conectar Google Drive** e inicia sesión con la misma cuenta. Guarda dentro del juego, vuelve al lanzador y deja que termine la sincronización antes de jugar en el otro equipo. **Sincronizar ahora** también funciona con el juego cerrado.
 
-Las partidas de campaña y los héroes exportados se guardan en **Mi unidad → Sacred Native → Guardados**. Si dos dispositivos modifican la misma ranura antes de sincronizar, el lanzador conserva las dos versiones. El inicio de sesión directo requiere una compilación configurada por el responsable de la distribución. [Guía de guardados](docs/guardar-en-google-drive.md) · [Política de privacidad](https://victoramador.github.io/sacred-native-drive/privacidad.html)
+Las partidas de campaña y los héroes exportados se guardan en **Mi unidad → Sacred Native → Guardados**. Si dos dispositivos modifican la misma ranura antes de sincronizar, el lanzador conserva las dos versiones. La versión publicada de Windows incluye la configuración para iniciar sesión. Las compilaciones propias necesitan su configuración OAuth. [Guía de guardados](docs/guardar-en-google-drive.md) · [Política de privacidad](https://victoramador.github.io/sacred-native-drive/privacidad.html)
 
 ## Pantalla, texturas y controles
 
