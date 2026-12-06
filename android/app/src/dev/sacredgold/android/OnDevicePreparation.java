@@ -15,12 +15,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class OnDevicePreparation {
+    private static final Pattern COMPILE_COUNT = Pattern.compile("([0-9]+)/([0-9]+)");
+
     private OnDevicePreparation() {}
 
-    static synchronized void prepare(Context context, boolean server, Consumer<String> progress) throws IOException, InterruptedException {
+    static synchronized void prepare(Context context, boolean server, IntConsumer progress) throws IOException, InterruptedException {
         File output = LocalGameModules.file(context, server ? LocalGameModules.SERVER : LocalGameModules.CLIENT);
         if (output.isFile()) return;
 
@@ -61,7 +65,12 @@ final class OnDevicePreparation {
                 while ((line = lines.readLine()) != null) {
                     android.util.Log.i("SacredPreparation", line);
                     if (!line.trim().isEmpty()) lastMessage = line;
-                    if (line.matches("[0-9]+/[0-9]+")) progress.accept(line);
+                    Matcher count = COMPILE_COUNT.matcher(line);
+                    if (count.matches()) {
+                        int done = Integer.parseInt(count.group(1));
+                        int total = Integer.parseInt(count.group(2));
+                        if (total > 0) progress.accept((int) Math.min(99, 100L * done / total));
+                    }
                 }
             }
             if (process.waitFor() != 0 || !output.isFile()) {

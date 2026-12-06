@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a private ARM64 module ZIP from your supported Sacred Gold GOG installation.
+"""Build a private ARM64 module ZIP from your supported Sacred Gold installation.
 
 Requires Python 3.10+ and Android NDK r28 or newer. Use the runtime APK from the
 same release as these sources. Add --host to include the optional LAN server.
@@ -88,6 +88,12 @@ def extract_bootstrap(apk: zipfile.ZipFile, module: Module, directory: Path, nm:
     return bootstrap
 
 
+def select_recipe(module: Module, assets: Path) -> Path:
+    if not module.server and RECIPE.digest(assets / "Sacred.exe") == RECIPE.SCRED1_SHA256:
+        return ROOT / "data" / RECIPE.SCRED1_RECIPE
+    return ROOT / "data" / module.recipe
+
+
 def generate(module: Module, recipe: Path, assets: Path, generated: Path) -> list[Path]:
     env = os.environ.copy()
     env.pop("SACRED_EXPORT_DIR", None)
@@ -100,7 +106,7 @@ def generate(module: Module, recipe: Path, assets: Path, generated: Path) -> lis
     sources = sorted(generated.rglob("*.c"))
     if not sources:
         raise ValueError(f"No C sources were generated for {module.name}")
-    if not module.server:
+    if not module.server and recipe.name != RECIPE.SCRED1_RECIPE:
         sources.append(ROOT / "runtime/sacred/native.c")
     return sources
 
@@ -110,7 +116,7 @@ def build_module(module: Module, assets: Path, bootstrap: Path, bin_dir: Path, j
     readelf = tool(bin_dir, "llvm-readelf")
     compiler = [str(tool(bin_dir, "clang")), "--target=aarch64-linux-android26"]
     directory = bootstrap.parent
-    recipe = ROOT / "data" / module.recipe
+    recipe = select_recipe(module, assets)
     print(f"Generating {module.filename}", flush=True)
     sources = generate(module, recipe, assets, directory / "generated")
     compile_flags = [*FLAGS, *DEFINES, "-mno-outline", *(f"-I{ROOT / include}" for include in INCLUDES)]
@@ -161,8 +167,8 @@ def main() -> int:
         assets = args.assets.resolve()
         modules = (CLIENT, SERVER) if args.host else (CLIENT,)
         for module in modules:
-            if RECIPE.check(ROOT / "data" / module.recipe, assets, None):
-                raise ValueError("The GOG installation does not match the supported release")
+            if RECIPE.check(select_recipe(module, assets), assets, None):
+                raise ValueError("The original files do not match a supported release")
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(args.runtime_apk) as apk, tempfile.TemporaryDirectory(

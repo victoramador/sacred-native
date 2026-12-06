@@ -517,9 +517,24 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 #endif
         sacred::Memory memory;
         sacred::Loader loader(memory);
-        for (const auto& spec : sacred::sacred_modules) {
-            std::string filename = spec.name == "sacred.exe" ? "Sacred.exe" : spec.name;
-            loader.map_file(assets + "/" + filename, spec);
+        auto executable = sacred::sacred_modules.front();
+        bool reference_layout = true;
+#ifdef __ANDROID__
+        {
+            const auto bytes = sacred::read_image(assets + "/Sacred.exe");
+            constexpr char scred1_sha256[] = "531212e4a3a649c01899777982a08ee79323e2f627a79e64c58a45acdb386da8";
+            if (sacred::sha256(bytes) == scred1_sha256) {
+                executable.sha256 = scred1_sha256;
+                reference_layout = false;
+            }
+            loader.map_image(bytes, executable);
+        }
+#else
+        loader.map_file(assets + "/Sacred.exe", executable);
+#endif
+        for (size_t i = 1; i < sacred::sacred_modules.size(); ++i) {
+            const auto& spec = sacred::sacred_modules[i];
+            loader.map_file(assets + "/" + spec.name, spec);
         }
 
         loader.enable_native_catalog();
@@ -530,7 +545,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             control.module(module.name, module.base, module.image_size);
         }
 
-        const SacredGameModule& game = sacred::load_game_module(game_module, sacred::sacred_modules[0].sha256, profile);
+        const SacredGameModule& game = sacred::load_game_module(game_module, executable.sha256, profile);
         sacred::register_generated(control, game);
         sacred::use_resolution_table(*game.resolution);
         sacred::install_granny_natives(control);
@@ -639,7 +654,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // opened town teleporter and the teleporters' list leads back (town_portal.h). It sees the files the game
         // opens (the save games) and takes its key before the game does.
         std::unique_ptr<sacred::TownPortal> town_portal;
-        {
+        if (reference_layout) {
             const char* env = std::getenv("SACRED_TOWN_PORTAL");
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "TOWN_PORTAL");
@@ -666,7 +681,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // PERSIST_REGION_KILLS : 1 in Settings.cfg (or SACRED_PERSIST_REGION_KILLS=1, which wins): the regions' kill
         // counts are kept with the save game instead of starting over (region_kills.h).
         std::unique_ptr<sacred::RegionKills> region_kills;
-        {
+        if (reference_layout) {
             const char* env = std::getenv("SACRED_PERSIST_REGION_KILLS");
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "PERSIST_REGION_KILLS");
@@ -746,7 +761,10 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
 #ifdef __ANDROID__
         // Keep at least 768 rows for the original menu canvas. Match the panel aspect for the panoramic world.
-        if (host) {
+        if (!reference_layout) {
+            resolution = {};
+            event("SCRED1_ORIGINAL_LAYOUT");
+        } else if (host) {
             const auto [width, height] = host->fullscreen_size();
             resolution = android_resolution(android, width, height);
             event("HD_MODE_ANDROID display=" + std::to_string(width) + "x" + std::to_string(height) +
@@ -770,7 +788,9 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // frame-counted timeouts and the vertical-blank clock follow it; see resolution.h.
         sacred::FpsLimit fps_setting = sacred::read_fps_limit(profile + "/Settings.cfg");
 #ifdef __ANDROID__
-        if (android.fps_limit) {
+        if (!reference_layout) {
+            fps_setting = {};
+        } else if (android.fps_limit) {
             fps_setting = {android.fps_limit, false, {}};
         }
 #endif
@@ -787,7 +807,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
         const unsigned resolution_writes = sacred::apply_resolution(memory, resolution, fps_limit);
 #ifdef __ANDROID__
-        sacred::bind_android_hud(control, resolution.width, resolution.height, android.ui_scale);
+        if (reference_layout) sacred::bind_android_hud(control, resolution.width, resolution.height, android.ui_scale);
 #endif
         if (resolution.enabled) {
             event("HD_MODE width=" + std::to_string(resolution.width) + " height=" + std::to_string(resolution.height) +
@@ -832,7 +852,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // AUTO_PICKUP : 1 in Settings.cfg (or SACRED_AUTO_PICKUP=1, which wins): the hero picks up the loot next to it
         // that the game's own pick-up filter accepts (auto_pickup.h).
         std::unique_ptr<sacred::AutoPickup> auto_pickup;
-        {
+        if (reference_layout) {
             const char* env = std::getenv("SACRED_AUTO_PICKUP");
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "AUTO_PICKUP");
@@ -847,7 +867,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // rune draw (tools/lift/generate.py QUEST_RUNES_ON, runtime/sacred/native.c) reads the switch from a guest
         // word, which stays 0 in a network game.
         uint32_t quest_runes = 0;
-        {
+        if (reference_layout) {
             const char* env = std::getenv("SACRED_QUEST_RUNES");
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "QUEST_RUNES");
@@ -861,7 +881,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // in a guest word that the generated code reads (tools/lift/generate.py FIX_BUGS_ON) and that stays 0 in a
         // network game. Bit 0: quest rewards give runes of the hero's own class (runtime/sacred/native.c).
         uint32_t fix_bugs = 0;
-        {
+        if (reference_layout) {
             const char* env = std::getenv("SACRED_FIX_BUGS");
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "FIX_BUGS");
@@ -873,7 +893,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
         // GAMEPAD : 1 in Settings.cfg (or SACRED_GAMEPAD=1, which wins): play with a game controller (gamepad_play.h).
         std::unique_ptr<sacred::GamepadPlay> gamepad;
-        if (host) {
+        if (reference_layout && host) {
             const char* env = std::getenv("SACRED_GAMEPAD");
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "GAMEPAD");
@@ -1091,7 +1111,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
 #ifdef __ANDROID__
         std::unique_ptr<sacred::TapAttack> tap_attack;
-        if (!stop && (android.tap_attack || android.auto_defense)) {
+        if (reference_layout && !stop && (android.tap_attack || android.auto_defense)) {
             tap_attack = std::make_unique<sacred::TapAttack>(event, std::filesystem::exists(profile + "/tap-attack-trace"),
                                                              android.tap_attack, android.auto_defense);
             tap_attack->bind(control);
@@ -1112,8 +1132,10 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             ++presents;
             pacing_thread->store(std::this_thread::get_id());
 #ifdef __ANDROID__
-            sacred::sample_android_ui_mode(memory);
-            voice_position_bridge.sample(sacred::active_control(), winsock);
+            if (reference_layout) {
+                sacred::sample_android_ui_mode(memory);
+                voice_position_bridge.sample(sacred::active_control(), winsock);
+            }
             if (tap_attack) {
                 tap_attack->present(sacred::active_control());
             }
@@ -1264,13 +1286,15 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             sacred::Startup& startup;
             ~ThreadTeardown() { startup.shutdown_threads(); }
         } thread_teardown{startup};
+        const uint32_t crt_entry = executable.base + loader.modules().front().entry_rva;
+        const uint32_t win_main = reference_layout ? 0x817b30u : 0x816c30u;
         control.observe_entry = [&](uint32_t address) {
-            if (address == 0x84d964) {
+            if (address == crt_entry) {
                 crt = true;
-                event("CRT_ENTRY pc=0084d964");
+                event(reference_layout ? "CRT_ENTRY pc=0084d964" : "CRT_ENTRY pc=0084c744");
             }
 
-            if (address != 0x817b30) {
+            if (address != win_main) {
                 return;
             }
 #ifdef SACRED_QA

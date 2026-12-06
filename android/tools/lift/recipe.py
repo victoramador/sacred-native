@@ -33,6 +33,8 @@ from typing import Final
 ROOT: Final = Path(__file__).resolve().parents[2]
 SCHEMA: Final = "sacred-native-recipe"
 VERSION: Final = 1
+SCRED1_SHA256: Final = "531212e4a3a649c01899777982a08ee79323e2f627a79e64c58a45acdb386da8"
+SCRED1_RECIPE: Final = "android-scred1-recipe.json.gz"
 # generate.py's module names, the files they translate and the export directory each comes from.
 MODULES: Final = (("sacred", "Sacred.exe", "sacred-startup"), ("granny", "granny.dll", "granny"),
                   ("tincat", "tincat2.dll", "tincat2"))
@@ -113,7 +115,14 @@ def load(path: Path) -> dict[str, tuple[str, Listing]]:
     if data.get("schema") != SCHEMA or data.get("version") != VERSION:
         raise SystemExit(f"{path}: not a {SCHEMA} version {VERSION} file")
 
-    return {name: (entry["file"], decode(entry)) for name, entry in data["modules"].items()}
+    modules = {name: (entry["file"], decode(entry)) for name, entry in data["modules"].items()}
+    if path.name == SCRED1_RECIPE:
+        if ("sacred" not in modules or set(modules) - {"sacred", "sacred_recovery"} or
+                any(filename != "Sacred.exe" or listing.sha256 != SCRED1_SHA256
+                    for filename, listing in modules.values())):
+            raise SystemExit(f"{path}: invalid SCRED1 client recipe")
+        return load(path.with_name("recipe.json.gz")) | modules
+    return modules
 
 
 def digest(path: Path) -> str:

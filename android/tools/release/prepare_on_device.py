@@ -7,10 +7,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/release"))
-from build_android_user_modules import CLIENT, SERVER, DEFINES, FLAGS, INCLUDES, RECIPE, generate
+from build_android_user_modules import CLIENT, SERVER, DEFINES, FLAGS, INCLUDES, RECIPE, generate, select_recipe
 
 def build(module, game, runtime, work, sysroot, resource, clang, linker, compiler_libs, jobs):
-    recipe = ROOT / "data" / module.recipe
+    recipe = select_recipe(module, game)
     if RECIPE.check(recipe, game, None):
         raise SystemExit("Game files incompatible with the local translation recipe")
     print("Preparing", module.filename, flush=True)
@@ -19,6 +19,7 @@ def build(module, game, runtime, work, sysroot, resource, clang, linker, compile
     with tempfile.TemporaryDirectory(prefix="sacred-", dir=work) as temporary:
         stage = Path(temporary)
         sources = generate(module, recipe, game, stage / "generated")
+        print(f"0/{len(sources)}", flush=True)
         cc = [str(clang), "--target=aarch64-linux-android26", f"--sysroot={sysroot}", f"-resource-dir={resource}"]
         flags = [*FLAGS, *DEFINES, "-mno-outline", *(f"-I{ROOT / include}" for include in INCLUDES)]
 

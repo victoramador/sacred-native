@@ -27,7 +27,8 @@ BINARIES = {
     "zstd": {"libzstd.so.1.6.0": "libzstd.so.1"},
 }
 SOURCES = {
-    "data/recipe.json.gz", "data/android-server-recipe.json.gz", "data/entry-targets.json", "data/entry-cpuid.json",
+    "data/recipe.json.gz", "data/android-scred1-recipe.json.gz", "data/android-server-recipe.json.gz",
+    "data/entry-targets.json", "data/entry-cpuid.json",
     "tools/release/build_android_user_modules.py", "tools/release/prepare_on_device.py",
     "tools/launcher/build_game.py", "tools/lift/generate.py", "tools/lift/promote.py",
     "tools/lift/recipe.py", "tools/lift/resolution.py", "tools/lift/resolution_sites.json", "tools/lift/x87_fast.py",

@@ -8,6 +8,7 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
@@ -29,6 +30,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -45,6 +47,7 @@ import java.net.InetAddress;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.security.MessageDigest;
+import java.text.NumberFormat;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -60,6 +63,11 @@ public final class ImportActivity extends Activity {
     private static boolean hostReady;
     private static String hostVoiceKey;
     private TextView status;
+    private LinearLayout preparationProgress;
+    private ProgressBar preparationBar;
+    private TextView preparationPercentage;
+    private boolean preparingLocally;
+    private int preparationPercent = -1;
     private Button action;
     private Button join;
     private Button host;
@@ -176,9 +184,40 @@ public final class ImportActivity extends Activity {
         status = menu.text("", 14, SacredMenu.MUTED);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         words.addView(status, menu.full(6));
+
+        preparationProgress = menu.column();
+        preparationBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        preparationBar.setMax(100);
+        ColorStateList gold = ColorStateList.valueOf(SacredMenu.GOLD);
+        preparationBar.setProgressTintList(gold);
+        preparationBar.setIndeterminateTintList(gold);
+        preparationBar.setProgressBackgroundTintList(ColorStateList.valueOf(0xff48594b));
+        preparationBar.setContentDescription(text(R.string.module_prepare));
+        preparationProgress.addView(preparationBar, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, menu.dp(10)));
+        preparationPercentage = menu.text("", 14, SacredMenu.GOLD);
+        preparationPercentage.setGravity(Gravity.END);
+        preparationProgress.addView(preparationPercentage, menu.full(2));
+        words.addView(preparationProgress, menu.full(8));
+        showPreparationProgress();
         cover.addView(words, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
         return cover;
+    }
+
+    private void showPreparationProgress() {
+        preparationProgress.setVisibility(preparingLocally ? View.VISIBLE : View.GONE);
+        if (!preparingLocally) return;
+
+        boolean counting = preparationPercent >= 0;
+        preparationBar.setIndeterminate(!counting);
+        preparationPercentage.setVisibility(counting ? View.VISIBLE : View.GONE);
+        if (counting) {
+            preparationBar.setProgress(preparationPercent, true);
+            NumberFormat format = NumberFormat.getPercentInstance(
+                localized.getResources().getConfiguration().getLocales().get(0));
+            preparationPercentage.setText(format.format(preparationPercent / 100.0));
+        }
     }
 
     private Button setting(LauncherSettings.Section category) {
@@ -772,6 +811,8 @@ public final class ImportActivity extends Activity {
     private void prepareModules(boolean server) {
         if (importingModules) return;
         importingModules = true;
+        preparingLocally = true;
+        preparationPercent = -1;
         int screenFlag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         boolean addedScreenFlag = (getWindow().getAttributes().flags & screenFlag) == 0;
         if (addedScreenFlag) getWindow().addFlags(screenFlag);
@@ -781,10 +822,10 @@ public final class ImportActivity extends Activity {
         new Thread(() -> {
             Exception failure = null;
             try {
-                OnDevicePreparation.prepare(getApplicationContext(), server, count -> runOnUiThread(() -> {
-                    if (!isDestroyed() && section == null && importingModules) {
-                        status.setText(text(R.string.module_preparing) + " " + count);
-                    }
+                OnDevicePreparation.prepare(getApplicationContext(), server, percent -> runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    preparationPercent = percent;
+                    if (section == null) showPreparationProgress();
                 }));
             } catch (IOException | InterruptedException error) {
                 failure = error;
@@ -792,7 +833,9 @@ public final class ImportActivity extends Activity {
             Exception result = failure;
             runOnUiThread(() -> {
                 importingModules = false;
+                preparingLocally = false;
                 if (isDestroyed()) return;
+                if (section == null) showPreparationProgress();
                 if (addedScreenFlag) getWindow().clearFlags(screenFlag);
                 showReadyState();
                 if (result != null) {
@@ -815,7 +858,9 @@ public final class ImportActivity extends Activity {
             if (folder) GameDataFolder.copy(getContentResolver(), source, staging, MAX_DATA_BYTES);
             else extractArchive(source, staging);
 
-            verify(staging, "Sacred.exe", "db9b86a44c8c1cc8c5ed9e3f427121ab8b4ed62760861e58995f10af9d971e74");
+            verify(staging, "Sacred.exe",
+                    "db9b86a44c8c1cc8c5ed9e3f427121ab8b4ed62760861e58995f10af9d971e74",
+                    "531212e4a3a649c01899777982a08ee79323e2f627a79e64c58a45acdb386da8");
             verify(staging, "granny.dll", "9ac73f4aa5cc5f0096bac3bc79b299bcae0e839d08a470fc14b924142c643d68");
             verify(staging, "tincat2.dll", "f134adde22cc50052dd0abd9fcc1dcea2807f0733dee45f099e1119b644ed137");
             for (String directory : new String[] {"PAK", "World", "scripts"}) {
@@ -878,7 +923,7 @@ public final class ImportActivity extends Activity {
 
     }
 
-    private static void verify(File root, String name, String expected) throws Exception {
+    private static void verify(File root, String name, String... accepted) throws Exception {
         File file = new File(root, name);
         if (!file.isFile()) {
             throw new AppLanguage.LocalizedError(R.string.missing_file, name);
@@ -896,9 +941,10 @@ public final class ImportActivity extends Activity {
             actual.append(Character.forDigit((value >> 4) & 15, 16));
             actual.append(Character.forDigit(value & 15, 16));
         }
-        if (!expected.contentEquals(actual)) {
-            throw new AppLanguage.LocalizedError(R.string.gog_file_version, name);
+        for (String expected : accepted) {
+            if (expected.contentEquals(actual)) return;
         }
+        throw new AppLanguage.LocalizedError(R.string.gog_file_version, name);
     }
 
     private static void ensureDirectory(File path) throws IOException {

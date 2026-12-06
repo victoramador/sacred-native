@@ -56,7 +56,7 @@
     <string name="missing_folder">Falta la carpeta %1$s.</string>
     <string name="import_activate_error">No se pudo activar la instalación importada.</string>
     <string name="missing_file">Falta %1$s.</string>
-    <string name="gog_file_version">%1$s no coincide con los archivos compatibles de Sacred Gold 2.28 en inglés.</string>
+    <string name="gog_file_version">%1$s no coincide con los archivos compatibles de Sacred Gold 2.28 / SCRED1 (2.0.2.58).</string>
     <string name="directory_create_error">No se pudo crear %1$s.</string>
     <string name="import_folder_read_error">No se pudo leer el directorio de importación.</string>
     <string name="import_cleanup_error">No se pudo eliminar una importación temporal.</string>
@@ -229,7 +229,7 @@
     <string name="choose_game_data">Importar tu copia del juego</string>
     <string name="choose_game_folder">Elegir carpeta</string>
     <string name="choose_game_zip">Elegir ZIP</string>
-    <string name="game_source_help">Elige la carpeta de tu copia compatible de Sacred Gold 2.28 en inglés o un ZIP con sus archivos en la raíz. La app copia lo seleccionado a su almacenamiento privado.</string>
+    <string name="game_source_help">Elige la carpeta de tu copia compatible de Sacred Gold 2.28 / SCRED1 (2.0.2.58) o un ZIP con sus archivos en la raíz. La app copia lo seleccionado a su almacenamiento privado.</string>
     <string name="module_choose">Importar módulos generados en tu PC</string>
     <string name="module_import_prompt">Datos importados. Selecciona el ZIP de módulos que generaste en tu PC con esa misma copia.</string>
     <string name="module_import_help">Ejecuta el script de preparación de Android en tu PC con tu instalación de GOG. Copia al móvil el ZIP privado que se genera y selecciónalo aquí. Para alojar partidas necesitas también el módulo de servidor y tu GameServer.exe.</string>

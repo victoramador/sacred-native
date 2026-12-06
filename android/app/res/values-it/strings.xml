@@ -56,7 +56,7 @@
     <string name="missing_folder">Manca la cartella %1$s.</string>
     <string name="import_activate_error">Impossibile attivare l’installazione importata.</string>
     <string name="missing_file">Manca il file %1$s.</string>
-    <string name="gog_file_version">%1$s non corrisponde ai file inglesi supportati di Sacred Gold 2.28.</string>
+    <string name="gog_file_version">%1$s non corrisponde ai file supportati di Sacred Gold 2.28 / SCRED1 (2.0.2.58).</string>
     <string name="directory_create_error">Impossibile creare %1$s.</string>
     <string name="import_folder_read_error">Impossibile leggere la cartella di importazione.</string>
     <string name="import_cleanup_error">Impossibile rimuovere un’importazione temporanea.</string>
@@ -229,7 +229,7 @@
     <string name="choose_game_data">Importa la tua copia del gioco</string>
     <string name="choose_game_folder">Scegli cartella</string>
     <string name="choose_game_zip">Scegli ZIP</string>
-    <string name="game_source_help">Scegli la cartella della tua installazione inglese compatibile di Sacred Gold 2.28 oppure uno ZIP con i file nella radice.</string>
+    <string name="game_source_help">Scegli la cartella della tua installazione compatibile di Sacred Gold 2.28 / SCRED1 (2.0.2.58) oppure uno ZIP con i file nella radice.</string>
     <string name="module_choose">Importa i moduli compilati sul tuo PC</string>
     <string name="module_import_prompt">Dati importati. Seleziona lo ZIP dei moduli compilati sul tuo PC dalla stessa copia.</string>
     <string name="module_import_help">Esegui lo script di preparazione Android sul tuo PC con la tua installazione GOG. Copia lo ZIP privato sul dispositivo e selezionalo qui. Per ospitare servono anche il modulo server e il tuo GameServer.exe.</string>

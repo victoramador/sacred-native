@@ -596,6 +596,7 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
     image.base = module.base
     image.end = module.base + image.size
     image.data = relocated + bytes(max(0, image.size - len(relocated)))
+    reference_client = module.filename == "Sacred.exe" and listing.sha256 != RECIPE.SCRED1_SHA256
     decoder = x86dec.Decoder()
     tr = RegionTranslator(image, set(), SimpleNamespace(eager_flags=True))
     tr.allow_unmodelled = None
@@ -627,7 +628,7 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
 
             return digest
 
-        if module.filename == "Sacred.exe":
+        if reference_client:
             tr.native_calls = {entry: name for entry, name in NATIVE_CALLS.items()
                                if entry not in NATIVE_CODE or fnv1a(NATIVE_CODE[entry][0]) == NATIVE_CODE[entry][1]}
             for entry, (length, fnv, fistp, ret, count) in X87_FTOL.items():
@@ -638,7 +639,7 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
 
     # Resolution-dependent sites (an opt-in screen size): only the main executable, pinned to its hash.
     resolution = None
-    if module.filename == "Sacred.exe":
+    if reference_client:
         try:
             resolution = R.load(RESOLUTION_SITES, original, original_base)
             R.check_image(resolution, raw, original, original_base)
@@ -667,7 +668,7 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
             hooks_used.add(ins.addr)
             return [], R.option_c(option)
 
-        jump = NATIVE_JUMPS.get(ins.addr) if module.filename == "Sacred.exe" else None
+        jump = NATIVE_JUMPS.get(ins.addr) if reference_client else None
         if jump:
             hooks_used.add(ins.addr)
             target, condition = jump
@@ -676,7 +677,7 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
 
             return [f"if ({condition}) {{ {tr.leave(target)} }}"], []
 
-        step = NATIVE_STEPS.get(ins.addr) if module.filename == "Sacred.exe" else None
+        step = NATIVE_STEPS.get(ins.addr) if reference_client else None
         if step:
             hooks_used.add(ins.addr)
             return [step], []
@@ -700,6 +701,8 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
     table: list[str] = []
     instructions: list = []
     lengths: dict[int, int] = {}
+    existing_entries = (frozenset(module.base + rva for rva, _ in recipe["sacred"][1].instructions)
+                        if module.name == "sacred_recovery" else frozenset())
     count = regions = shard_count = 0
     shard_bytes = 0
     prefix = ('#include "x86.h"\n#include "seh.h"\n#include "intrinsics.h"\n' + LOCAL_ACCESSORS +
@@ -763,7 +766,10 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
         region_called = tr.called
         text = "\n".join(body)
         # Both C and address tables count toward the translation-unit budget.
-        rows = [f"{{0x{ins.addr:08x}u, region_{start:08x}}}," for ins in instructions]
+        # A recovered continuation can run into an existing block's middle. Emit its fall-through,
+        # while leaving the base version's dispatch registration in place for those instructions.
+        rows = [f"{{0x{ins.addr:08x}u, region_{start:08x}}}," for ins in instructions
+                if ins.addr not in existing_entries]
         size = len(text) + sum(map(len, rows))
         if shard_bytes + size > 250 * 1024 or len(shards) == 128:
             flush_shard()
@@ -841,6 +847,11 @@ def generate(module: Module, listing: RECIPE.Listing | None = None) -> list[str]
         path = out / "resolution.c"
         unchanged_write(path, R.emit_c(resolution, original_base))
         paths.append(str(path))
+    elif module.name == "sacred":
+        path = out / "resolution.c"
+        unchanged_write(path, '#include "runtime/modules/game_module.h"\n'
+                              f'const struct ResolutionTable resolution_table = {{.sha256 = "{listing.sha256}"}};\n')
+        paths.append(str(path))
 
     receipt = {"module": module.filename, "sha256": listing.sha256,
                "assigned_base": module.base, "original_base": original_base,
@@ -900,6 +911,10 @@ def main() -> None:
         # A player can generate the same extra entry points from a recipe and their own exefile.
         module = Module("server_recovery", SERVER.filename, SERVER.base, SERVER.export)
         paths.extend(generate(module))
+    if not server_only and RECIPE_FILE is not None and RECIPE_FILE.name == RECIPE.SCRED1_RECIPE:
+        if "sacred_recovery" in RECIPE.load(RECIPE_FILE):
+            client = MODULES[0]
+            paths.extend(generate(Module("sacred_recovery", client.filename, client.base, client.export)))
     # The game module (runtime/modules/game_module.h): the one exported symbol the runtime looks up.
     tags = [Path(path).stem for path in paths if Path(path).name != "resolution.c"]
     sacred_sha256 = hashlib.sha256((ASSETS / modules[0].filename).read_bytes()).hexdigest()
