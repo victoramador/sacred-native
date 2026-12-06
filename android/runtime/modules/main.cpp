@@ -548,7 +548,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         const SacredGameModule& game = sacred::load_game_module(game_module, executable.sha256, profile);
         sacred::register_generated(control, game);
         sacred::use_resolution_table(*game.resolution);
-        sacred::install_granny_natives(control);
+        sacred::install_granny_natives(control, reference_layout);
         sacred::install_granny_threads(control);
         sacred::StartupEnvironment environment;
         environment.assets = assets;

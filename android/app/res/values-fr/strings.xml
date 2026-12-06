@@ -253,4 +253,9 @@
     <string name="drive_export_error">Impossible d’exporter les sauvegardes.</string>
     <string name="module_prepare">Préparer le jeu sur cet appareil</string>
     <string name="module_preparing">Préparation du jeu. Laissez Sacred Native ouvert.</string>
+    <string name="underworld_heroes">Héros d’Underworld</string>
+    <string name="underworld_heroes_note">Sélectionnez HERO06.PAX et HERO07.PAX dans le dossier save de votre installation d’origine, ou un fichier HEROxx.PAX exporté précédemment. Les emplacements occupés sont conservés.</string>
+    <string name="underworld_heroes_import">Importer des héros</string>
+    <string name="underworld_heroes_imported">Héros importés (%1$d). Les emplacements occupés ont été conservés.</string>
+    <string name="underworld_heroes_error">Impossible d’importer les héros. Choisissez des fichiers HEROxx.PAX valides.</string>
 </resources>

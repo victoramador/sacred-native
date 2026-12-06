@@ -24,9 +24,26 @@ final class OnDevicePreparation {
 
     private OnDevicePreparation() {}
 
+    static boolean ready(Context context, String module) {
+        File output = LocalGameModules.file(context, module);
+        if (!output.isFile()) return false;
+        if (BuildMode.PREPARER_ID.isEmpty()) return true;
+        try {
+            return BuildMode.PREPARER_ID.equals(new String(Files.readAllBytes(stamp(output).toPath()),
+                StandardCharsets.US_ASCII));
+        } catch (IOException missingStamp) {
+            return false;
+        }
+    }
+
+    private static File stamp(File module) {
+        return new File(module.getParentFile(), module.getName() + ".preparer");
+    }
+
     static synchronized void prepare(Context context, boolean server, IntConsumer progress) throws IOException, InterruptedException {
-        File output = LocalGameModules.file(context, server ? LocalGameModules.SERVER : LocalGameModules.CLIENT);
-        if (output.isFile()) return;
+        String module = server ? LocalGameModules.SERVER : LocalGameModules.CLIENT;
+        if (ready(context, module)) return;
+        File output = LocalGameModules.file(context, module);
 
         File prepareRoot = new File(context.getFilesDir(), "local-preparer");
         Files.createDirectories(prepareRoot.toPath());
@@ -75,6 +92,15 @@ final class OnDevicePreparation {
             }
             if (process.waitFor() != 0 || !output.isFile()) {
                 throw new IOException(lastMessage.isEmpty() ? "Game module generation failed" : lastMessage);
+            }
+            File preparedStamp = stamp(output);
+            File temporaryStamp = File.createTempFile("preparer-", ".tmp", modules);
+            try {
+                Files.write(temporaryStamp.toPath(), BuildMode.PREPARER_ID.getBytes(StandardCharsets.US_ASCII));
+                Files.move(temporaryStamp.toPath(), preparedStamp.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporaryStamp.toPath());
             }
         } finally {
             process.destroy();

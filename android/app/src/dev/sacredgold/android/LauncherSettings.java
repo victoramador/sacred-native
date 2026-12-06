@@ -298,6 +298,11 @@ final class LauncherSettings {
         profileToggle(settings, GameProfileOptions.Option.AUTO_PICKUP);
         note(settings, activity.text(R.string.loot_note));
         menu.rule(settings, 13);
+        settings.addView(menu.title(activity.text(R.string.underworld_heroes), 24));
+        note(settings, activity.text(R.string.underworld_heroes_note));
+        settings.addView(menu.action(activity.text(R.string.underworld_heroes_import), SacredArt.Icon.IMPORT, false,
+            activity::chooseUnderworldHeroes), menu.full(8));
+        menu.rule(settings, 13);
         GoogleDriveController drive = activity.drive();
         settings.addView(menu.title(activity.text(R.string.drive_title), 24));
         note(settings, activity.text(R.string.drive_note));

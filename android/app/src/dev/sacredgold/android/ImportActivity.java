@@ -57,6 +57,7 @@ public final class ImportActivity extends Activity {
     private static final int PICK_TEXTURE_PACK = 3;
     private static final int PICK_GAME_FOLDER = 4;
     private static final int PICK_GAME_MODULES = 5;
+    private static final int PICK_UNDERWORLD_HEROES = 6;
     private static final long MAX_DATA_BYTES = 4L * 1024 * 1024 * 1024;
     private static final String SECTION = "settings_section";
     private static final String SETTINGS_DETAIL = "settings_detail";
@@ -77,7 +78,7 @@ public final class ImportActivity extends Activity {
     private LauncherSettings.Section section;
     private boolean settingsDetail;
     private boolean importingGame, importingServer, startingHost, importingTextures;
-    private boolean importingModules;
+    private boolean importingModules, importingHeroes;
     private GoogleDriveController drive;
 
     @Override
@@ -268,7 +269,7 @@ public final class ImportActivity extends Activity {
             action.setEnabled(false);
         } else if (new File(getFilesDir(), "game/Sacred.exe").isFile()) {
             if (BuildMode.EXTERNAL_MODULES && (importingModules ||
-                    !LocalGameModules.file(this, LocalGameModules.CLIENT).isFile())) {
+                    !OnDevicePreparation.ready(this, LocalGameModules.CLIENT))) {
                 boolean automatic = !BuildMode.PREPARER_ID.isEmpty();
                 status.setText(text(importingModules
                     ? (automatic ? R.string.module_preparing : R.string.game_importing)
@@ -360,7 +361,7 @@ public final class ImportActivity extends Activity {
             return;
         }
 
-        if (!BuildMode.PREPARER_ID.isEmpty() && !LocalGameModules.file(this, LocalGameModules.SERVER).isFile()) {
+        if (!BuildMode.PREPARER_ID.isEmpty() && !OnDevicePreparation.ready(this, LocalGameModules.SERVER)) {
             prepareModules(true);
             return;
         }
@@ -620,6 +621,7 @@ public final class ImportActivity extends Activity {
     }
 
     private void play(Intent game) {
+        if (importingHeroes) return;
         if (importingTextures) {
             Toast.makeText(this, text(R.string.wait_for_textures), Toast.LENGTH_SHORT).show();
             return;
@@ -646,6 +648,46 @@ public final class ImportActivity extends Activity {
                 }
             }
         }
+    }
+
+    void chooseUnderworldHeroes() {
+        if (importingHeroes) return;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startActivityForResult(picker, PICK_UNDERWORLD_HEROES);
+    }
+
+    private void importHeroes(Intent selection) {
+        java.util.ArrayList<Uri> files = new java.util.ArrayList<>();
+        ClipData picked = selection.getClipData();
+        if (picked == null) {
+            if (selection.getData() != null) files.add(selection.getData());
+        } else {
+            for (int i = 0; i < picked.getItemCount(); ++i) {
+                Uri uri = picked.getItemAt(i).getUri();
+                if (uri != null) files.add(uri);
+            }
+        }
+        if (files.isEmpty() || importingHeroes) return;
+
+        importingHeroes = true;
+        new Thread(() -> {
+            String message;
+            try {
+                int count = UnderworldHeroes.importFiles(getApplicationContext(), files);
+                message = text(R.string.underworld_heroes_imported, count);
+            } catch (IOException | SecurityException error) {
+                android.util.Log.w("SacredNative", "Could not import an Underworld hero", error);
+                message = text(R.string.underworld_heroes_error);
+            }
+            String result = message;
+            runOnUiThread(() -> {
+                importingHeroes = false;
+                if (!isDestroyed()) Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+            });
+        }, "sacred-hero-import").start();
     }
 
     boolean importingTexturePack() {
@@ -699,6 +741,10 @@ public final class ImportActivity extends Activity {
         }
         if (requestCode == GoogleDriveController.EXPORT) {
             if (resultCode == RESULT_OK && result != null && result.getData() != null) drive.export(result.getData());
+            return;
+        }
+        if (requestCode == PICK_UNDERWORLD_HEROES) {
+            if (resultCode == RESULT_OK && result != null) importHeroes(result);
             return;
         }
         if (requestCode == PICK_TEXTURE_PACK && resultCode == RESULT_OK && result != null && result.getData() != null) {
