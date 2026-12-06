@@ -4,7 +4,7 @@
 
 Play your own copy of **Sacred Gold 2.28** on Windows or ARM64 Android. Sacred Native adds display and control settings, local and private multiplayer, proximity voice chat, and optional cross-device save sync.
 
-[Download for Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Download for Android](https://github.com/victoramador/sacred-native/releases/download/v0.17-android/SacredNative-Android-arm64.apk) · [Installation](#installation) · [Multiplayer](#multiplayer) · [Proximity voice chat](#proximity-voice-chat) · [Google Drive](#google-drive-save-sync) · [Display and controls](#display-textures-and-controls) · [Source and builds](#source-and-builds)
+[Download for Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Download Android 1.0](https://github.com/victoramador/sacred-native/releases/download/v1.0/SacredNative-Android-arm64.apk) · [Installation](#installation) · [Multiplayer](#multiplayer) · [Proximity voice chat](#proximity-voice-chat) · [Google Drive](#google-drive-save-sync) · [Display and controls](#display-textures-and-controls) · [Source and builds](#source-and-builds)
 
 ## Installation
 
@@ -25,16 +25,16 @@ The launcher accepts the verified executable and original executables with match
 
 You can install and prepare the game entirely on your phone. The APK includes the launcher and setup tools. Bring the files from your own compatible copy of Sacred Gold. Setup requires no PC, GOG Galaxy, or store sign-in.
 
-1. On your phone, [download the signed ARM64 APK](https://github.com/victoramador/sacred-native/releases/download/v0.17-android/SacredNative-Android-arm64.apk). Open the downloaded file to install it. If Android asks, allow installs from the browser or file manager you opened it with. The app requires an ARM64 phone with Android 8 or later and OpenGL ES 3.2.
+1. On your phone, [download the signed ARM64 APK](https://github.com/victoramador/sacred-native/releases/download/v1.0/SacredNative-Android-arm64.apk). Open the downloaded file to install it. If Android asks, allow installs from the browser or file manager you opened it with. The app requires an ARM64 phone with Android 8 or later and OpenGL ES 3.2.
 2. Keep the game files in a folder your phone can access, such as a subfolder in **Downloads**. The folder should directly contain `Sacred.exe`, `granny.dll`, `tincat2.dll`, and the game data folders. A ZIP with those files at its root also works.
 3. Open **Sacred Native** and tap **Import your copy of the game → Choose folder**. Open your game folder, tap **Use this folder**, and allow access. If you're importing a ZIP, tap **Choose ZIP**.
 4. Keep Sacred Native open while it prepares the game on the phone. The progress bar shows the compilation percentage once it can be measured. Setup took about 13 minutes on the test phone and can take longer on other devices. Tap **Play** when it appears. Later launches reuse the prepared module.
 
-**Updating from 0.16.** If the launcher asks you to **Prepare the game on this device** again, let it rebuild the game module from your existing import. Your installed game data, saves, and settings are kept.
+**Updating an existing Android installation.** If the launcher asks you to **Prepare the game on this device** again, let it rebuild the game module from your existing import. Your installed game data, saves, and settings are kept.
 
 **Starting Underworld.** In the launcher, open **Settings → Game → Import heroes** and select `HERO06.PAX` and `HERO07.PAX` from the `save` folder of your original game. You can also select a `HEROxx.PAX` export for a hero eligible for Underworld. Existing hero slots are kept. Tap **Play**, then select **Underworld** in the game and choose the imported hero.
 
-**Compatibility.** Android supports the verified English Sacred Gold 2.28 files and the tested **SCRED1** executable (internal version **2.0.2.58**) with the matching DLLs. On SCRED1, starting, saving, and reloading both Ancaria and Underworld were tested on Android. SCRED1 uses the original 1024 × 768 game layout. The display, gameplay, and multiplayer extensions described below depend on the executable.
+**Compatibility.** Android supports the verified English Sacred Gold 2.28 files and the tested **SCRED1** executable (internal version **2.0.2.58**) with the matching DLLs. On SCRED1, starting, saving, and reloading both Ancaria and Underworld were tested on Android. Version 1.0 fixes an SCRED1 crash during combat. SCRED1 uses the original 1024 × 768 game layout. The display, gameplay, and multiplayer extensions described below depend on the executable.
 
 ## Multiplayer
 
@@ -67,6 +67,12 @@ Campaign saves and exported heroes appear in **My Drive → Sacred Native → Gu
 - **Android.** Adjust resolution, UI scale, and textures in **Display**. Rearrange touch buttons and map gamepad actions in **Controls**. The game settings let you enable continuous attacks on a selected target or automatic defence while idle. Player commands take priority.
 - **Windows with SacredBild.** **Display** offers 21:9 and 32:9 presets, including **5120 × 1440**, window modes, and 2× and 4× textures. [Windows HD packs](windows/README.md#hd-textures) use your own installation to improve terrain, objects, and character and enemy materials.
 - **Gamepad.** In dual-stick mode, the left stick moves the character, the right stick moves the cursor, and **R3** is left-click by default. You can assign actions such as potions, mouse clicks, inventory, and map. The launcher offers Xbox and PlayStation button labels.
+
+## Android game languages
+
+Open **Language → Game language** in the launcher with the game closed. **Original game language** uses the language of your current copy. English, French, German, Italian, and Spanish are available when you provide the matching original text table.
+
+Tap **Import game language**, select the correct language, then choose `Sacred.exe` from your own localized copy. You can also choose a `global.res` that contains the language you selected. This changes in-game menus and text. Voices come from your original import.
 
 ## Source and builds
 

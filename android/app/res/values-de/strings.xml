@@ -74,7 +74,13 @@
     <string name="section_gameplay">Spiel</string>
     <string name="language">Sprache</string>
     <string name="language_system">Sprache des Telefons</string>
-    <string name="language_note">Diese Einstellung ändert das Android-Menü. Sacred Gold verwendet die Sprache der importierten Dateien.</string>
+    <string name="launcher_language">Sprache des Launchers</string>
+    <string name="game_language">Sprache des Spiels</string>
+    <string name="game_language_original">Originalsprache deiner Kopie</string>
+    <string name="game_language_note">Ändert die Texte und Menüs im Spiel. Wähle die Sprache und öffne Sacred.exe oder global.res aus deiner eigenen lokalisierten Kopie. Die Sprachausgabe deiner Kopie bleibt erhalten.</string>
+    <string name="game_language_import">Spielsprache importieren</string>
+    <string name="game_language_imported">Sprache importiert. Sie wird beim Spielstart verwendet.</string>
+    <string name="game_language_bad_file">Wähle eine gültige Datei Sacred.exe oder global.res aus deinem Originalspiel.</string>
     <string name="home">‹  Start</string>
     <string name="render_resolution">Interne Auflösung</string>
     <string name="render_height">Renderhöhe</string>

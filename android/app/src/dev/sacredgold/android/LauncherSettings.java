@@ -100,14 +100,31 @@ final class LauncherSettings {
     private void language(LinearLayout parent) {
         LinearLayout settings = menu.panel();
         parent.addView(settings, menu.full(12));
-        String title = activity.text(R.string.language);
+        String title = activity.text(R.string.launcher_language);
         settings.addView(menu.title(title, 24));
         String[] options = AppLanguage.OPTIONS;
         int selected = java.util.Arrays.asList(options).indexOf(AppLanguage.selection(activity));
         choice(settings, title, new String[] {activity.text(R.string.language_system), "English", "Français",
             "Deutsch", "Italiano", "Español"}, new int[] {0, 1, 2, 3, 4, 5}, selected,
             value -> activity.changeLanguage(options[value]));
-        note(settings, activity.text(R.string.language_note));
+        String gameTitle = activity.text(R.string.game_language);
+        settings.addView(menu.title(gameTitle, 24), menu.full(16));
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<Integer> values = new java.util.ArrayList<>();
+        labels.add(activity.text(R.string.game_language_original));
+        values.add(0);
+        for (int i = 1; i < GameLanguage.NAMES.length; i++) {
+            if (GameLanguage.available(activity, i)) {
+                labels.add(GameLanguage.NAMES[i]);
+                values.add(i);
+            }
+        }
+        choice(settings, gameTitle, labels.toArray(new String[0]),
+            values.stream().mapToInt(Integer::intValue).toArray(), GameLanguage.selected(activity),
+            activity::changeGameLanguage);
+        note(settings, activity.text(R.string.game_language_note));
+        settings.addView(menu.action(activity.text(R.string.game_language_import), SacredArt.Icon.IMPORT,
+            false, activity::chooseGameLanguageFile), menu.full(8));
     }
 
     private void display(LinearLayout parent) {

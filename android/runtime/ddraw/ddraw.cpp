@@ -426,8 +426,15 @@ void DirectDraw::bind() {
         std::fprintf(stderr, "GROUND_MESH on\n");
     }
 
-    // Granny's skinned meshes deformed in the vertex shader unless SACRED_GPU_SKIN=0 (gpu_skin.cpp).
-    if (const char* skin = std::getenv("SACRED_GPU_SKIN"); !skin || *skin != '0') {
+    // Keep the base model and respawn effect on Granny's CPU path on Android.
+    // Mixing the paths can leave fragments of the white effect instead of the full aura.
+#ifdef __ANDROID__
+    constexpr bool gpu_skin_default = false;
+#else
+    constexpr bool gpu_skin_default = true;
+#endif
+    const char* skin = std::getenv("SACRED_GPU_SKIN");
+    if (skin ? *skin != '0' : gpu_skin_default) {
         skin_ = std::make_unique<GpuSkin>(control_.memory);
         std::fprintf(stderr, "GPU_SKIN on\n");
     }

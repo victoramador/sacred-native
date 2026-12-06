@@ -58,6 +58,7 @@ public final class ImportActivity extends Activity {
     private static final int PICK_GAME_FOLDER = 4;
     private static final int PICK_GAME_MODULES = 5;
     private static final int PICK_UNDERWORLD_HEROES = 6;
+    private static final int PICK_GAME_LANGUAGE = 81;
     private static final long MAX_DATA_BYTES = 4L * 1024 * 1024 * 1024;
     private static final String SECTION = "settings_section";
     private static final String SETTINGS_DETAIL = "settings_detail";
@@ -79,6 +80,7 @@ public final class ImportActivity extends Activity {
     private boolean settingsDetail;
     private boolean importingGame, importingServer, startingHost, importingTextures;
     private boolean importingModules, importingHeroes;
+    private boolean importingLanguage;
     private GoogleDriveController drive;
 
     @Override
@@ -113,6 +115,49 @@ public final class ImportActivity extends Activity {
         AppLanguage.setSelection(this, option);
         localized = AppLanguage.context(this);
         showSettings(LauncherSettings.Section.LANGUAGE);
+    }
+
+    void changeGameLanguage(int option) {
+        if (importingLanguage) return;
+        try {
+            GameLanguage.set(this, option);
+        } catch (IOException error) {
+            Toast.makeText(this, AppLanguage.message(localized, error), Toast.LENGTH_LONG).show();
+        }
+        showSettings(LauncherSettings.Section.LANGUAGE);
+    }
+
+    void chooseGameLanguageFile() {
+        if (importingLanguage) return;
+        new AlertDialog.Builder(this).setTitle(text(R.string.game_language_import))
+            .setItems(java.util.Arrays.copyOfRange(GameLanguage.NAMES, 1, GameLanguage.NAMES.length), (dialog, row) -> {
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                picker.addCategory(Intent.CATEGORY_OPENABLE);
+                picker.setType("*/*");
+                startActivityForResult(picker, PICK_GAME_LANGUAGE + row);
+            }).show();
+    }
+
+    private void importGameLanguage(Uri source, int index) {
+        importingLanguage = true;
+        new Thread(() -> {
+            String message;
+            try (InputStream input = getContentResolver().openInputStream(source)) {
+                if (input == null) throw new AppLanguage.LocalizedError(R.string.selected_file_open_error);
+                GameLanguage.importTable(this, index, input);
+                GameLanguage.set(this, index);
+                message = text(R.string.game_language_imported);
+            } catch (IOException | SecurityException error) {
+                message = AppLanguage.message(localized, error);
+            }
+            String result = message;
+            runOnUiThread(() -> {
+                importingLanguage = false;
+                if (isFinishing() || isDestroyed()) return;
+                Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+                if (section == LauncherSettings.Section.LANGUAGE) showSettings(section);
+            });
+        }, "sacred-game-language-import").start();
     }
 
     private void loadArt() {
@@ -621,13 +666,14 @@ public final class ImportActivity extends Activity {
     }
 
     private void play(Intent game) {
-        if (importingHeroes) return;
+        if (importingHeroes || importingLanguage) return;
         if (importingTextures) {
             Toast.makeText(this, text(R.string.wait_for_textures), Toast.LENGTH_SHORT).show();
             return;
         }
         try {
             prepareProfile(this, new File(getFilesDir(), "profile"));
+            GameLanguage.restoreIfMissing(this);
             drive.beforeGame(() -> startActivityForResult(game, GoogleDriveController.GAME));
         } catch (IOException error) {
             status.setText(text(R.string.profile_prepare_error) + AppLanguage.message(localized, error));
@@ -756,6 +802,10 @@ public final class ImportActivity extends Activity {
             return;
         }
         if (resultCode != RESULT_OK || result == null || result.getData() == null) {
+            return;
+        }
+        if (requestCode >= PICK_GAME_LANGUAGE && requestCode < PICK_GAME_LANGUAGE + GameLanguage.NAMES.length - 1) {
+            importGameLanguage(result.getData(), requestCode - PICK_GAME_LANGUAGE + 1);
             return;
         }
         if (requestCode == PICK_GAME_MODULES && BuildMode.EXTERNAL_MODULES) {

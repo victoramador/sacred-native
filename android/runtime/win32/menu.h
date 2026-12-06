@@ -18,7 +18,7 @@ class MenuBackdrops;
 class Menu {
 public:
     Menu(Control& control, const Loader& loader, std::string profile = {}, WindowHost* host = nullptr,
-         Startup* files = nullptr);
+         Startup* files = nullptr, std::string text_language = {});
     ~Menu();
     void bind();
     void bind_version();
@@ -110,6 +110,10 @@ private:
     std::map<uint32_t, VersionBuffer> version_buffers_;
     uint32_t resource(uint32_t module, uint32_t name, uint32_t type) const;
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> resources_;
+    bool language_checked_ = false;
+    std::string text_language_;
+    std::pair<uint32_t, uint32_t> language_resource_{};
+    std::pair<uint32_t, uint32_t> language_resource();
     struct Icon {
         uint32_t width, height;
         std::vector<uint8_t> rgba;

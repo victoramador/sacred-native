@@ -818,7 +818,10 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             event("SETTINGS_OPTION " + option);
         }
 
-        sacred::Menu menu(control, loader, profile, host, &startup);
+        const auto text_language = sacred::read_setting(profile + "/Settings.cfg", "NATIVE_GAME_LANGUAGE");
+        const auto game_language = sacred::read_setting(profile + "/Settings.cfg", "LANGUAGE");
+        sacred::Menu menu(control, loader, profile, host, &startup,
+                          text_language == game_language ? text_language : std::string{});
         if (!stop) {
             menu.bind();
         }

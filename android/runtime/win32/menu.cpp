@@ -1,5 +1,6 @@
 #include "../../platform/qa.h"
 #include "menu.h"
+#include "startup.h"
 #include "../../platform/window_host.h"
 #include "../../platform/font.h"
 #include <algorithm>
@@ -9,8 +10,10 @@
 #include <fstream>
 
 namespace sacred {
-Menu::Menu(Control& control, const Loader& loader, std::string profile, WindowHost* host, Startup* files)
-    : control_(control), loader_(loader), profile_(std::move(profile)), host_(host), files_(files) {
+Menu::Menu(Control& control, const Loader& loader, std::string profile, WindowHost* host, Startup* files,
+           std::string text_language)
+    : control_(control), loader_(loader), profile_(std::move(profile)), host_(host), files_(files),
+      text_language_(std::move(text_language)) {
     if (!profile_.empty()) {
         std::ifstream setting(profile_ + "/foreground-timeout");
         if (setting && !(setting >> foreground_timeout_)) {
@@ -33,6 +36,7 @@ Menu::~Menu() {
     for (const auto& bitmap : bitmaps_) {
         control_.heap.free(bitmap.second.data);
     }
+    if (language_resource_.first) control_.heap.free(language_resource_.first);
 }
 
 uint32_t Menu::native_window(uint32_t window) const {
@@ -67,6 +71,59 @@ uint16_t Menu::word(uint32_t address) const {
     uint8_t bytes[2];
     control_.memory.read(address, bytes, 2);
     return uint16_t(bytes[0]) | uint16_t(bytes[1]) << 8;
+}
+
+std::pair<uint32_t, uint32_t> Menu::language_resource() {
+    if (language_checked_) return language_resource_;
+    language_checked_ = true;
+    if (profile_.empty() || !files_) return {};
+    const std::string& code = text_language_;
+    if (code != "US" && code != "FR" && code != "DE" && code != "IT" && code != "SP") {
+        return {};
+    }
+
+    auto path = std::filesystem::path(profile_) / "translations" / (code + ".res");
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) {
+        path = files_->read_path("scripts/" + code + "/global.res");
+    }
+    constexpr uint32_t limit = 64 * 1024 * 1024;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error || size < 20 || size > limit || size % 2 != 0) return {};
+    std::vector<uint8_t> data(static_cast<size_t>(size));
+    std::ifstream input(path, std::ios::binary);
+    if (!input.read(reinterpret_cast<char*>(data.data()), data.size())) return {};
+
+    auto u32 = [&](size_t offset) {
+        return uint32_t(data[offset]) | uint32_t(data[offset + 1]) << 8 |
+            uint32_t(data[offset + 2]) << 16 | uint32_t(data[offset + 3]) << 24;
+    };
+    const uint32_t count = u32(0);
+    if (!count || count > (data.size() - 4) / 16) return {};
+    uint32_t previous = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const size_t entry = 4 + i * 16;
+        const uint32_t id = u32(entry);
+        const uint64_t end = 4ull + u32(entry + 4) + u32(entry + 12);
+        if ((i && id <= previous) || end > size) return {};
+        previous = id;
+    }
+
+    // The guest decodes PE resource 107 before it reads the table.
+    uint16_t previous_word = 0x45ad;
+    for (size_t i = 0; i < data.size(); i += 2) {
+        const uint16_t encoded = (uint16_t(data[i]) | uint16_t(data[i + 1]) << 8) ^ previous_word;
+        data[i] = static_cast<uint8_t>(encoded);
+        data[i + 1] = static_cast<uint8_t>(encoded >> 8);
+        previous_word = encoded;
+    }
+
+    const uint32_t address = control_.heap.allocate(static_cast<uint32_t>(size));
+    if (!address) return {};
+    control_.memory.write(address, data.data(), data.size());
+    language_resource_ = {address, static_cast<uint32_t>(size)};
+    std::fprintf(stderr, "Game language %s loaded from an external text table (%u strings)\n", code.c_str(), count);
+    return language_resource_;
 }
 
 uint32_t Menu::resource(uint32_t instance, uint32_t name, uint32_t type) const {
@@ -1112,7 +1169,13 @@ void Menu::bind() {
             uint32_t rva = c.memory.load32(handle), size = c.memory.load32(handle + 4);
             uint32_t base = a[0] ? uint32_t(a[0]) : layout::exe;
             c.memory.check(base + rva, size, Read);
-            resources_.insert_or_assign(handle, std::make_pair(base + rva, size));
+            auto data = std::make_pair(base + rva, size);
+            // Sacred reads its menus and dialogue from the executable's BINARY/107 resource.
+            if (base == layout::exe && a[1] == 107 && a[2] > 0xffff && ansi(a[2]) == "BINARY") {
+                auto translated = language_resource();
+                if (translated.first) data = translated;
+            }
+            resources_.insert_or_assign(handle, data);
             return Result{handle, {}};
         },
         "kernel32.dll!FindResourceA");
