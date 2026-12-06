@@ -13,7 +13,8 @@ param(
     [switch] $PublicRelease,
     [switch] $PublicTest,
     [string] $FreeType,
-    [string] $Gradle
+    [string] $Gradle,
+    [string] $OnDevicePreparer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,11 +136,29 @@ if (-not $external) {
 
 $javaPackage = Join-Path $generatedJava 'dev/sacredgold/android'
 $null = New-Item -ItemType Directory -Force -Path $javaPackage
+$preparerId = ''
+$preparerNames = @('libsetup_python.so', 'libsetup_clang.so', 'libsetup_lld.so')
+$preparerAsset = Join-Path $pack 'apk-assets/android-preparer.zip'
+if ($OnDevicePreparer) {
+    if (-not $external) { throw 'On-device preparation requires a dynamic module build.' }
+    $preparerRoot = (Resolve-Path -LiteralPath $OnDevicePreparer).Path
+    $preparerArchive = Join-Path $preparerRoot 'android-preparer.zip'
+    $preparerId = (Get-FileHash -LiteralPath $preparerArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+    Copy-Item -LiteralPath $preparerArchive -Destination $preparerAsset -Force
+    foreach ($name in $preparerNames) {
+        Copy-Item -LiteralPath (Join-Path $preparerRoot $name) -Destination (Join-Path $packageLibraries $name) -Force
+    }
+} else {
+    foreach ($file in @($preparerAsset) + @($preparerNames | ForEach-Object { Join-Path $packageLibraries $_ })) {
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+    }
+}
 $moduleMode = if ($external) { 'true' } else { 'false' }
 @"
 package dev.sacredgold.android;
 final class BuildMode {
     static final boolean EXTERNAL_MODULES = $moduleMode;
+    static final String PREPARER_ID = "$preparerId";
     private BuildMode() {}
 }
 "@ | Set-Content -LiteralPath (Join-Path $javaPackage 'BuildMode.java') -Encoding ascii
@@ -164,11 +183,12 @@ Copy-Item -Path (Join-Path $PSScriptRoot 'gradle-package/*') -Destination $gradl
 $env:ANDROID_HOME = (Resolve-Path -LiteralPath $Sdk).Path
 if (-not $env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME = Join-Path $root 'build/android-gradle' }
 $sdlJava = Join-Path $Sdl 'android-project/app/src/main/java/org/libsdl/app'
+$legacyNative = if ($OnDevicePreparer) { "true" } else { "false" }
 $buildTarget = if ($external) { '36' } else { '34' }
 $debuggable = if ($PublicRelease) { 'false' } else { 'true' }
 Invoke-Tool $Gradle @('--no-daemon', '-p', $gradleProject, 'assembleRelease',
     "-PsacredId=$applicationId", "-PsacredCode=$code", "-PsacredVersion=$version",
-    "-PsacredTarget=$buildTarget", "-PsacredDebug=$debuggable", "-PsacredJava=$(Join-Path $PSScriptRoot 'src')",
+    "-PsacredTarget=$buildTarget", "-PsacredLegacyNative=$legacyNative", "-PsacredDebug=$debuggable", "-PsacredJava=$(Join-Path $PSScriptRoot 'src')",
     "-PsacredSdlJava=$((Resolve-Path -LiteralPath $sdlJava).Path)", "-PsacredAssets=$assetRoot")
 $unsigned = @(Get-ChildItem -LiteralPath (Join-Path $gradleProject 'build/outputs/apk/release') -File -Filter '*-unsigned.apk')
 if ($unsigned.Count -ne 1) { throw 'Gradle did not produce exactly one unsigned APK.' }
@@ -182,6 +202,7 @@ if ($PublicRelease) {
 }
 $keystore = Join-Path $basePack 'debug.keystore'
 if (-not (Test-Path -LiteralPath $keystore)) {
+    [void][IO.Directory]::CreateDirectory($basePack)
     Invoke-Tool (Join-Path $Jdk 'bin/keytool.exe') @('-genkeypair', '-keystore', $keystore, '-storepass', 'android',
         '-keypass', 'android', '-alias', 'sacred-debug', '-dname', 'CN=Sacred Gold local debug', '-keyalg', 'RSA',
         '-keysize', '2048', '-validity', '3650')

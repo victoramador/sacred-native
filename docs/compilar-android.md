@@ -13,6 +13,19 @@ Este repositorio permite reconstruir el lanzador y el runtime para teléfonos AR
 0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289  freetype-2.13.3.tar.xz
 ```
 
+## Preparación en el teléfono
+
+Al empaquetar el APK de distribución, incluye el preparador local. Se ejecuta en Android cuando el jugador selecciona la carpeta original y guarda el módulo resultante en el almacenamiento privado de la app. El generador, Python y el compilador están dentro del APK. No se envían archivos a un servidor.
+
+Desde la carpeta `android/`, prepara las herramientas con Python 3.11 o posterior. El script descarga los archivos fijados en `device-toolchain.json` y verifica su SHA-256. Usa un directorio con espacio para el NDK y las herramientas.
+
+```powershell
+python -B ./tools/release/prepare-device-toolchain.py --ndk "$ndk" `
+    --cache "./build/preparer-downloads" --out "./build/on-device-preparer"
+```
+
+Pasa `-OnDevicePreparer './build/on-device-preparer'` a `android-runtime.ps1`. Consulta las [licencias](../THIRD_PARTY_NOTICES.md) para reconstruir o sustituir los componentes del preparador.
+
 ## Compilar y firmar el runtime
 
 Abre PowerShell en la carpeta `android/` del repositorio. Define `$sdk`, `$jdk`, `$ndk`, `$dependencies`, `$cmake` y `$ninja` con rutas absolutas locales. Las primeras cuatro son los directorios de las herramientas y dependencias. Las dos últimas apuntan a `cmake.exe` y `ninja.exe`.
@@ -28,7 +41,8 @@ $sdlBuild = Join-Path $source 'build/android-sdl'
 if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación de SDL2.' }
 $sdlLibrary = Join-Path $sdlBuild 'libs/arm64-v8a/libSDL2.so'
 & ./tools/release/android-runtime.ps1 -Sdk $sdk -Jdk $jdk -Ndk $ndk `
-    -Dependencies $dependencies -CMake $cmake -Ninja $ninja -SdlLibrary $sdlLibrary
+    -Dependencies $dependencies -CMake $cmake -Ninja $ninja -SdlLibrary $sdlLibrary `
+    -OnDevicePreparer "./build/on-device-preparer" -VersionName "0.15" -VersionCode 15
 ```
 
 El script compila el runtime, el adaptador de servidor y SoftFloat en `build/android-runtime-release`. Usa `-BuildDirectory` para elegir otra carpeta y `-VersionName` y `-VersionCode` para fijar la versión. Los módulos de juego no forman parte del resultado público.
@@ -43,9 +57,9 @@ Para instalar tu propia compilación, firma el APK con una clave local. Añade `
 
 Para probar cambios en `libsacred_softfloat.so`, modifica los archivos correspondientes de `third_party/bochs`, reconstruye el runtime y vuelve a firmar el APK con tu clave. El script de empaquetado incorpora las licencias desde las rutas de compilación. Consulta [los avisos de terceros](../THIRD_PARTY_NOTICES.md) para el inventario de licencias.
 
-## Generar tu módulo de juego
+## Generar tu módulo manualmente para desarrollo
 
-Desde la carpeta `android/`, usa [build_android_user_modules.py](../android/tools/release/build_android_user_modules.py) con tu instalación compatible de GOG en Windows. Define `$game` con la ruta de esa instalación y `$apk` con la del APK público que vas a usar. Crea la salida en una carpeta privada y selecciona el ZIP generado en la opción de módulos del lanzador Android. La app solicita también los datos instalados del juego.
+Los APK de desarrollo construidos sin `-OnDevicePreparer` siguen admitiendo la importación manual de módulos. Desde la carpeta `android/`, usa [build_android_user_modules.py](../android/tools/release/build_android_user_modules.py) con tu instalación compatible de GOG en Windows. Define `$game` con la ruta de esa instalación y `$apk` con la del APK público que vas a usar. Crea la salida en una carpeta privada y selecciona el ZIP generado en la opción de módulos del lanzador Android. La app solicita también los datos instalados del juego.
 
 ```powershell
 python -B ./tools/release/build_android_user_modules.py --assets "$game" --ndk "$ndk" `

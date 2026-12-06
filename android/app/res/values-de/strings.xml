@@ -11,9 +11,9 @@
     <string name="host_port_open">Partie auf Port %1$d geöffnet.</string>
     <string name="game_ready">Sacred Gold ist spielbereit.</string>
     <string name="game_importing">Spiel wird importiert…</string>
-    <string name="game_import_prompt">Importiere die Dateien deiner GOG-Version, um zu beginnen.</string>
+    <string name="game_import_prompt">Importiere die Dateien deiner Originalversion, um zu beginnen.</string>
     <string name="choose_file">Datei auswählen</string>
-    <string name="server_import_title">GOG-Server importieren</string>
+    <string name="server_import_title">Originalserver importieren</string>
     <string name="server_import_prompt">Wähle GameServer.exe aus derselben Sacred-Gold-Installation.</string>
     <string name="cancel">Abbrechen</string>
     <string name="game_difficulty">Schwierigkeit der Partie</string>
@@ -56,7 +56,7 @@
     <string name="missing_folder">Ordner %1$s fehlt.</string>
     <string name="import_activate_error">Die importierte Installation konnte nicht aktiviert werden.</string>
     <string name="missing_file">Datei %1$s fehlt.</string>
-    <string name="gog_file_version">%1$s muss zur englischen GOG-Version von Sacred Gold 2.28 gehören.</string>
+    <string name="gog_file_version">%1$s stimmt nicht mit den unterstützten englischen Dateien von Sacred Gold 2.28 überein.</string>
     <string name="directory_create_error">%1$s konnte nicht erstellt werden.</string>
     <string name="import_folder_read_error">Der Importordner konnte nicht gelesen werden.</string>
     <string name="import_cleanup_error">Ein temporärer Import konnte nicht entfernt werden.</string>
@@ -229,7 +229,7 @@
     <string name="choose_game_data">Eigene Spielkopie importieren</string>
     <string name="choose_game_folder">Ordner auswählen</string>
     <string name="choose_game_zip">ZIP auswählen</string>
-    <string name="game_source_help">Wähle den Installationsordner der englischen GOG-Ausgabe von Sacred Gold 2.28 oder eine ZIP-Datei mit den Spieldateien im Stammverzeichnis. Die App kopiert die Auswahl in ihren privaten Speicher.</string>
+    <string name="game_source_help">Wähle den Ordner deiner kompatiblen englischen Installation von Sacred Gold 2.28 oder eine ZIP-Datei mit den Spieldateien im Stammverzeichnis.</string>
     <string name="module_choose">Lokal erstellte Module importieren</string>
     <string name="module_import_prompt">Spieldaten importiert. Wähle die ZIP-Datei mit den lokal aus derselben Kopie erzeugten Modulen aus.</string>
     <string name="module_import_help">Führe das Android-Vorbereitungsskript am PC mit deiner GOG-Installation aus. Kopiere die private ZIP-Datei auf dieses Gerät und wähle sie hier aus. Zum Hosten sind auch das Servermodul und deine GameServer.exe nötig.</string>
@@ -251,4 +251,6 @@
     <string name="drive_export">Sicherungskopien exportieren</string>
     <string name="drive_exported">Sicherungskopien exportiert.</string>
     <string name="drive_export_error">Sicherungskopien konnten nicht exportiert werden.</string>
+    <string name="module_prepare">Spiel auf diesem Gerät vorbereiten</string>
+    <string name="module_preparing">Das Spiel wird vorbereitet. Lass Sacred Native geöffnet.</string>
 </resources>

@@ -34,7 +34,7 @@ android {
     }
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            useLegacyPackaging = property('sacredLegacyNative').toBoolean()
             keepDebugSymbols += ['**/*.so']
         }
         resources {

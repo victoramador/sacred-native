@@ -11,9 +11,9 @@
     <string name="host_port_open">Game open on port %1$d.</string>
     <string name="game_ready">Sacred Gold is ready to play.</string>
     <string name="game_importing">Importing game…</string>
-    <string name="game_import_prompt">Import the files from your GOG copy to get started.</string>
+    <string name="game_import_prompt">Import the files from your original copy to get started.</string>
     <string name="choose_file">Choose file</string>
-    <string name="server_import_title">Import the GOG server</string>
+    <string name="server_import_title">Import the original server</string>
     <string name="server_import_prompt">Choose GameServer.exe from the same Sacred Gold installation.</string>
     <string name="cancel">Cancel</string>
     <string name="game_difficulty">Game difficulty</string>
@@ -56,7 +56,7 @@
     <string name="missing_folder">Missing folder %1$s.</string>
     <string name="import_activate_error">Could not activate the imported installation.</string>
     <string name="missing_file">Missing file %1$s.</string>
-    <string name="gog_file_version">%1$s must be from the English GOG release of Sacred Gold 2.28.</string>
+    <string name="gog_file_version">%1$s does not match the supported English Sacred Gold 2.28 files.</string>
     <string name="directory_create_error">Could not create %1$s.</string>
     <string name="import_folder_read_error">Could not read the import directory.</string>
     <string name="import_cleanup_error">Could not remove a temporary import.</string>
@@ -229,7 +229,7 @@
     <string name="choose_game_data">Import your copy of the game</string>
     <string name="choose_game_folder">Choose folder</string>
     <string name="choose_game_zip">Choose ZIP</string>
-    <string name="game_source_help">Choose the installed English GOG Sacred Gold 2.28 folder or a ZIP with its files at the root. The app copies the selected files into its private storage.</string>
+    <string name="game_source_help">Choose the folder containing your compatible English Sacred Gold 2.28 installation, or a ZIP with its files at the root. The app copies the selected files into private storage.</string>
     <string name="module_choose">Import your locally built modules</string>
     <string name="module_import_prompt">Game data imported. Select the module ZIP you built on your PC from the same copy.</string>
     <string name="module_import_help">Use the Android preparation script on your PC with your own GOG installation. Copy its private module ZIP to this device and select it here. Hosting also needs the server module and your GameServer.exe.</string>
@@ -251,4 +251,6 @@
     <string name="drive_export">Export save backups</string>
     <string name="drive_exported">Save backups exported.</string>
     <string name="drive_export_error">Could not export save backups.</string>
+    <string name="module_prepare">Prepare the game on this device</string>
+    <string name="module_preparing">Preparing the game. Keep Sacred Native open.</string>
 </resources>

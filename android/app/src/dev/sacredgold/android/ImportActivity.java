@@ -230,11 +230,17 @@ public final class ImportActivity extends Activity {
         } else if (new File(getFilesDir(), "game/Sacred.exe").isFile()) {
             if (BuildMode.EXTERNAL_MODULES && (importingModules ||
                     !LocalGameModules.file(this, LocalGameModules.CLIENT).isFile())) {
-                status.setText(text(importingModules ? R.string.game_importing : R.string.module_import_prompt));
-                action.setText(text(R.string.module_choose));
+                boolean automatic = !BuildMode.PREPARER_ID.isEmpty();
+                status.setText(text(importingModules
+                    ? (automatic ? R.string.module_preparing : R.string.game_importing)
+                    : (automatic ? R.string.module_prepare : R.string.module_import_prompt)));
+                action.setText(text(automatic ? R.string.module_prepare : R.string.module_choose));
                 menu.setButtonIcon(action, SacredArt.Icon.IMPORT);
                 action.setEnabled(!importingModules);
-                action.setOnClickListener(view -> chooseModules());
+                action.setOnClickListener(view -> {
+                    if (automatic) prepareModules(false);
+                    else chooseModules();
+                });
                 return;
             }
             forgetStoppedHost();
@@ -281,7 +287,7 @@ public final class ImportActivity extends Activity {
     }
 
     boolean canReplaceModules() {
-        return BuildMode.EXTERNAL_MODULES && new File(getFilesDir(), "game/Sacred.exe").isFile();
+        return BuildMode.EXTERNAL_MODULES && BuildMode.PREPARER_ID.isEmpty() && new File(getFilesDir(), "game/Sacred.exe").isFile();
     }
 
     void replaceModules() {
@@ -297,7 +303,8 @@ public final class ImportActivity extends Activity {
     }
 
     private void askToHost() {
-        if (BuildMode.EXTERNAL_MODULES && !LocalGameModules.file(this, LocalGameModules.SERVER).isFile()) {
+        if (BuildMode.EXTERNAL_MODULES && BuildMode.PREPARER_ID.isEmpty() &&
+                !LocalGameModules.file(this, LocalGameModules.SERVER).isFile()) {
             chooseModules();
             return;
         }
@@ -311,6 +318,11 @@ public final class ImportActivity extends Activity {
                 .setPositiveButton(text(R.string.choose_file), (window, button) -> startActivityForResult(picker, PICK_SERVER))
                 .show();
             menu.styleDialog(dialog);
+            return;
+        }
+
+        if (!BuildMode.PREPARER_ID.isEmpty() && !LocalGameModules.file(this, LocalGameModules.SERVER).isFile()) {
+            prepareModules(true);
             return;
         }
 
@@ -680,6 +692,7 @@ public final class ImportActivity extends Activity {
                     importingGame = false;
                     showReadyState();
                     loadArt();
+                    if (!BuildMode.PREPARER_ID.isEmpty()) prepareModules(false);
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
@@ -754,6 +767,41 @@ public final class ImportActivity extends Activity {
                 }
             }
         }, "sacred-host-import").start();
+    }
+
+    private void prepareModules(boolean server) {
+        if (importingModules) return;
+        importingModules = true;
+        int screenFlag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        boolean addedScreenFlag = (getWindow().getAttributes().flags & screenFlag) == 0;
+        if (addedScreenFlag) getWindow().addFlags(screenFlag);
+        showHome();
+        status.setText(text(R.string.module_preparing));
+        if (host != null) host.setEnabled(false);
+        new Thread(() -> {
+            Exception failure = null;
+            try {
+                OnDevicePreparation.prepare(getApplicationContext(), server, count -> runOnUiThread(() -> {
+                    if (!isDestroyed() && section == null && importingModules) {
+                        status.setText(text(R.string.module_preparing) + " " + count);
+                    }
+                }));
+            } catch (IOException | InterruptedException error) {
+                failure = error;
+            }
+            Exception result = failure;
+            runOnUiThread(() -> {
+                importingModules = false;
+                if (isDestroyed()) return;
+                if (addedScreenFlag) getWindow().clearFlags(screenFlag);
+                showReadyState();
+                if (result != null) {
+                    status.setText(text(R.string.game_import_error) + AppLanguage.message(localized, result));
+                } else if (server) {
+                    askToHost();
+                }
+            });
+        }, "sacred-local-preparation").start();
     }
 
     private void importGameData(Uri source, boolean folder) throws Exception {

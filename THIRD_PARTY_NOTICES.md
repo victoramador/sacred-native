@@ -32,3 +32,13 @@ not part of the subset vendored here: none of them is in this repository or in a
 The Bochs FPU sources and SoftFloat are built as the separate shared library `libsacred_softfloat` (`.so` on Android), not linked statically into `sacred-native`. It can be rebuilt from `android/third_party/bochs`, or replaced
 by any build with the same exported symbols, without relinking the rest (LGPL section 6). The corresponding source is
 this repository. The Windows renderer and controller patch uses [SacredBild](https://github.com/kirides/sacred-bild) under GPL v3. See [the patch notes](windows/launcher/SacredBild-PC.md).
+
+
+## Android on-device preparation
+
+The optional Android preparer contains CPython 3.14.4, LLVM/Clang/LLD 21.1.8 and Android NDK r30 headers and link inputs. The APK includes their notices and the licenses for the supporting libraries in `assets/android-preparer.zip` under `licenses/`. The compiler runs as its own process and its shared libraries are separate files. The [build guide](docs/compilar-android.md) explains how to rebuild this part of the APK.
+
+- [CPython 3.14.4 sources and PSF license](https://www.python.org/downloads/release/python-3144/).
+- [LLVM 21.1.8 source and Apache-2.0 with LLVM exceptions](https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8). The ARM64 binaries and supporting libraries come from the [Termux package recipes](https://github.com/termux/termux-packages/tree/master/packages), pinned by archive hash in [device-toolchain.json](android/tools/release/device-toolchain.json).
+- Termux library sources include [libffi 3.8.3](https://github.com/libffi/libffi/tree/v3.8.3), [libiconv 1.19.1](https://ftp.gnu.org/pub/gnu/libiconv/), [libxml2 2.15.4](https://gitlab.gnome.org/GNOME/libxml2/-/tree/v2.15.4), [zlib 1.4](https://github.com/madler/zlib/tree/v1.4) and [Zstandard 1.6.0](https://github.com/facebook/zstd/tree/v1.6.0).
+- [Android NDK r30](https://developer.android.com/ndk/downloads) and [Android NDK sources](https://android.googlesource.com/platform/ndk/). The preparer bundles only the headers and link-time files necessary for the ARM64 API 26 target.

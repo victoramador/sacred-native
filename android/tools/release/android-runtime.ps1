@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)] [string] $Ninja,
     [string] $OutputApk,
     [string] $Gradle,
+    [string] $OnDevicePreparer,
     [string] $BuildDirectory,
     [string] $VersionName = '0.14',
     [ValidateRange(1, 2147483647)] [int] $VersionCode = 14,
@@ -42,5 +43,6 @@ $package = @{
     IncludeServer = $true; OutputApk = $OutputApk; VersionName = $VersionName; VersionCode = $VersionCode;
     PublicRelease = -not $TestApk; PublicTest = [bool]$TestApk
 }
+if ($OnDevicePreparer) { $package.OnDevicePreparer = $OnDevicePreparer }
 if ($Gradle) { $package.Gradle = $Gradle }
 & (Join-Path $root 'app/package.ps1') @package
