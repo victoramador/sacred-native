@@ -1,0 +1,22 @@
+Complemento SacredBild para Windows
+
+Este complemento activa las resoluciones y escalas adicionales, el contador de FPS en Direct3D 9 y el remapeo del mando de dos sticks en el lanzador de Sacred Gold. La instalación es opcional y requiere tu copia de Sacred Gold 2.28 de GOG.
+
+1. Cierra el juego. En su carpeta, guarda una copia de ddraw.dll si ya existe y conserva asimismo tu SacredBild.ini.
+2. Copia el ddraw.dll de este ZIP junto a Sacred.exe. Abre el lanzador con esa misma carpeta seleccionada.
+3. Usa Pantalla para ajustar la imagen y Controles para activar el mando y asignar botones. El juego aplica los cambios al siguiente arranque.
+
+Para quitar este complemento, cierra el juego, retira el ddraw.dll que acabas de copiar y restaura el anterior si lo había.
+
+Texturas HD del mundo
+
+Puedes generar un pack local desde tu propia instalación. En una instalación de Python con Pillow y NumPy, ejecuta desde la carpeta extraída del complemento:
+
+    python source/texture-tools/build_windows_pack.py --game "RUTA_DEL_JUEGO" --out "RUTA_DEL_JUEGO/HD-Textures" --scale 2
+    python source/texture-tools/build_windows_pack.py --game "RUTA_DEL_JUEGO" --out "RUTA_DEL_JUEGO/HD-Textures-4x" --scale 4
+
+Los packs mejoran el terreno, los objetos y los materiales de los modelos de personajes y enemigos que se encuentran en los archivos del juego. En Direct3D 9 puedes elegir Originales, 2× o 4× en Pantalla, Texturas HD del mundo. Guarda el ajuste y reinicia. El modo 4× usa texturas 2× cuando las necesita para ajustarse al presupuesto de memoria y da prioridad a los modelos.
+
+SacredBild y sus cambios se distribuyen bajo GPL v3. La carpeta source contiene el código utilizado, el parche de esta edición, las dependencias de compilación y sus avisos. SOURCE-MANIFEST.txt identifica la revisión y el archivo binario incluido.
+
+Para recompilar, usa Visual Studio 2026 con las herramientas de C++ para Win32, CMake 4.2 o posterior y Git. Descarga vcpkg en la revisión indicada en SOURCE-MANIFEST.txt y ejecuta source/Build.ps1 -VcpkgRoot RUTA_VCPKG. Si cmake.exe no está en PATH, indica su ruta con -CMake. La primera compilación puede descargar herramientas generales de compilación. El resultado estará en source/out/ddraw.dll.

@@ -1,0 +1,32 @@
+# Archivos locales, productos de compilación y dependencias descargadas
+**/build/
+**/.gradle/
+**/.cache/
+**/__pycache__/
+**/generated/
+*.pyc
+*.obj
+*.o
+*.a
+*.so
+*.dll
+*.exe
+*.apk
+*.aab
+*.zip
+*.log
+
+# Datos del juego, partidas y credenciales
+*.pak
+*.pax
+*.m3d
+*.asi
+*.jks
+*.keystore
+*.p12
+*.pem
+.env*
+client_secret*.json
+oauth-desktop*.json
+google-services.json
+local.properties

@@ -1,0 +1,83 @@
+plugins {
+    id 'com.android.application' version '9.0.0'
+}
+
+android {
+    namespace 'dev.sacredgold.android'
+    compileSdk 36
+    defaultConfig {
+        applicationId property('sacredId')
+        minSdk 26
+        targetSdk property('sacredTarget').toInteger()
+        versionCode property('sacredCode').toInteger()
+        versionName property('sacredVersion')
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    buildTypes {
+        release {
+            debuggable property('sacredDebug').toBoolean()
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    sourceSets {
+        main {
+            manifest.srcFile project.file('../AndroidManifest.xml')
+            res.srcDirs = [project.file('../res')]
+            java.srcDirs = [project.file(property('sacredJava')), project.file('../generated-java'),
+                            project.file(property('sacredSdlJava'))]
+            assets.srcDirs = [project.file(property('sacredAssets')), project.file('../apk-assets')]
+            jniLibs.srcDirs = [project.file('../jni')]
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            keepDebugSymbols += ['**/*.so']
+        }
+        resources {
+            merges += ['META-INF/LICENSE*', 'META-INF/NOTICE*']
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-auth:22.0.0'
+}
+
+abstract class CollectGoogleNotices extends DefaultTask {
+    @InputFiles abstract ConfigurableFileCollection getLibraries()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction void collect() {
+        def destination = outputDirectory.dir('licenses/google-play-services').get().asFile
+        project.delete(destination)
+        destination.mkdirs()
+        libraries.files.findAll {
+            it.name.startsWith('play-services-') && it.name.endsWith('.aar')
+        }.each { artifact ->
+            def notices = new java.util.zip.ZipFile(artifact)
+            try {
+                def entry = notices.getEntry('third_party_licenses.txt')
+                if (entry != null) {
+                    def name = artifact.name.replaceFirst(/\.aar$/, '')
+                    new File(destination, name + '-third_party_licenses.txt').withOutputStream { output ->
+                        notices.getInputStream(entry).withCloseable { input -> output << input }
+                    }
+                }
+            } finally {
+                notices.close()
+            }
+        }
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType('release')) { variant ->
+    def collectNotices = tasks.register('collectGooglePlayServicesNotices', CollectGoogleNotices) {
+        libraries.from(variant.runtimeConfiguration)
+        outputDirectory.set(layout.buildDirectory.dir('dependency-notices'))
+    }
+    variant.sources.assets.addGeneratedSourceDirectory(collectNotices) { task -> task.outputDirectory }
+}

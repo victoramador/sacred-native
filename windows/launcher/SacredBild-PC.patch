@@ -1,0 +1,1559 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 550b272..ddce6d3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -198,7 +198,7 @@ target_include_directories(ddraw PRIVATE ${VERSION_INFO_DIR})
+ target_include_directories(ddraw PRIVATE src/bild ${DETOURS_INCLUDE_DIRS})
+ # The resource script embeds the button prompts' atlas (tools/re/gen_prompts.py).
+ set_source_files_properties(src/bild/version.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/bild/controller/prompts.png;${VERSION_INFO_DIR}/version_info.h")
+-target_link_libraries(ddraw PRIVATE sacred_core ${DETOURS_LIBRARY} imgui::imgui kcp::kcp SDL3::SDL3-static psapi dxguid gdi32 ole32 oleaut32 mfplat mfuuid ws2_32 iphlpapi comctl32 nvrhi_all libdeflate_decompress delayimp)
++target_link_libraries(ddraw PRIVATE sacred_core ${DETOURS_LIBRARY} imgui::imgui kcp::kcp SDL3::SDL3-static psapi dxguid gdi32 ole32 oleaut32 mfplat mfuuid ws2_32 iphlpapi comctl32 nvrhi_all libdeflate_decompress ZLIB::ZLIB delayimp)
+ target_compile_options(ddraw PRIVATE ${COMMON_OPTIONS})
+ target_precompile_headers(ddraw PRIVATE src/bild/pch.h)
+ # SAFESEH must stay off: Detours trampolines are not registered handlers.
+diff --git a/src/bild/controller/button_remap.h b/src/bild/controller/button_remap.h
+new file mode 100644
+index 0000000..50f4007
+--- /dev/null
++++ b/src/bild/controller/button_remap.h
+@@ -0,0 +1,97 @@
++#pragma once
++#include "gamepad.h"
++
++#include <array>
++#include <bit>
++#include <cstdint>
++#include <string_view>
++
++namespace ButtonRemap
++{
++    enum class Action
++    {
++        Default, None, LeftClick, RightClick, Back, Pause, Inventory, Overview, WorldMap,
++        Heal, Concentration, Antidote, HealHirelings, Collect, StandStill, ShowItems,
++        Weapon1, Weapon2, Weapon3, Weapon4, Weapon5, Art1, Art2, Art3, Art4, Art5,
++        NavUp, NavDown, NavLeft, NavRight, PreviousTab, NextTab, LeftWindow, RightWindow, Count,
++    };
++
++    inline constexpr std::array<const wchar_t*, Gamepad::buttonCount> keys{
++        L"A", L"B", L"X", L"Y", L"LB", L"RB", L"LT", L"RT", L"BACK", L"START", L"L3", L"R3",
++        L"UP", L"DOWN", L"LEFT", L"RIGHT",
++    };
++
++    inline constexpr std::array<std::wstring_view, static_cast<int>(Action::Count)> values{
++        L"default", L"none", L"left-click", L"right-click", L"back", L"pause", L"inventory", L"overview", L"world-map",
++        L"heal", L"concentration", L"antidote", L"heal-hirelings", L"collect", L"stand-still", L"show-items",
++        L"weapon-1", L"weapon-2", L"weapon-3", L"weapon-4", L"weapon-5", L"art-1", L"art-2", L"art-3", L"art-4", L"art-5",
++        L"nav-up", L"nav-down", L"nav-left", L"nav-right", L"previous-tab", L"next-tab", L"left-window", L"right-window",
++    };
++
++    constexpr wchar_t lower(wchar_t c)
++    {
++        return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c - L'A' + L'a') : c;
++    }
++
++    constexpr Action parse(std::wstring_view value)
++    {
++        constexpr std::wstring_view whitespace = L" \t\r\n";
++        const auto first = value.find_first_not_of(whitespace);
++        if (first == std::wstring_view::npos) return Action::Default;
++        value = value.substr(first, value.find_last_not_of(whitespace) + 1 - first);
++        for (size_t i = 0; i < values.size(); ++i)
++        {
++            if (value.size() != values[i].size()) continue;
++            size_t j = 0;
++            while (j < value.size() && lower(value[j]) == values[i][j]) ++j;
++            if (j == value.size()) return static_cast<Action>(i);
++        }
++        return Action::Default;
++    }
++
++    constexpr uint64_t bit(Action action) { return uint64_t{1} << static_cast<int>(action); }
++
++    struct Frame
++    {
++        uint32_t defaults = 0, defaultPresses = 0;
++        uint64_t actions = 0, actionPresses = 0;
++        bool held(Action action) const { return (actions & bit(action)) != 0; }
++        bool pressed(Action action) const { return (actionPresses & bit(action)) != 0; }
++        Frame explicitPressesOnly() const { return {0, 0, actionPresses, actionPresses}; }
++    };
++
++    class Map
++    {
++    public:
++        void set(size_t index, Action action)
++        {
++            m_actions[index] = action;
++            const uint32_t button = 1u << index;
++            if (action == Action::Default) m_mask &= ~button;
++            else m_mask |= button;
++        }
++
++        uint32_t mask() const { return m_mask; }
++        int count() const { return std::popcount(m_mask); }
++
++        Frame input(uint32_t held, uint32_t pressed) const
++        {
++            pressed &= held;
++            Frame result{held & ~m_mask, pressed & ~m_mask};
++            if (!(held & m_mask)) return result;
++            for (size_t i = 0; i < m_actions.size(); ++i)
++            {
++                const Action action = m_actions[i];
++                const uint32_t button = 1u << i;
++                if (action <= Action::None || !(held & button)) continue;
++                result.actions |= bit(action);
++                if (pressed & button) result.actionPresses |= bit(action);
++            }
++            return result;
++        }
++
++    private:
++        std::array<Action, Gamepad::buttonCount> m_actions{};
++        uint32_t m_mask = 0;
++    };
++}
+diff --git a/src/bild/controller/controller.cpp b/src/bild/controller/controller.cpp
+index 0b350ae..9656faf 100644
+--- a/src/bild/controller/controller.cpp
++++ b/src/bild/controller/controller.cpp
+@@ -11,6 +11,7 @@
+ #include "ui_nav.h"
+ #include "ui/ui_state.h"
+ #include "bindings.h"
++#include "button_remap.h"
+ #include "targeting.h"
+ #include "gamepad.h"
+ #include "inject.h"
+@@ -39,10 +40,13 @@ namespace
+ {
+     using namespace Sacred;
+     using Bindings::Action;
++    using ButtonAction = ButtonRemap::Action;
+ 
+     // Read by the window's thread (getClientCursorPos) as well.
+     std::atomic<bool> g_drive{false};           // the controller has the cursor
++    std::atomic<bool> g_lostFocus{false};       // set by Windows even if no frame presents before focus returns
+     std::atomic<int64_t> g_cursor{0};           // client pixels, x << 32 | y
++    std::atomic<int64_t> g_walkCursor{-1};      // independent screen point for follow-to-walk, or inactive
+     std::atomic<bool> g_hideCursor{false};
+     std::atomic<int64_t> g_override{0};         // clickAt's position ...
+     std::atomic<DWORD> g_overrideUntil{0};      // ... until this tick
+@@ -72,6 +76,7 @@ namespace
+     uint32_t g_radialMasked = 0;    // buttons the radial menu has
+ 
+     Bindings::Resolver g_resolver;
++    ButtonRemap::Map g_buttonRemap;
+     Bindings::Set g_held;                       // actions held in the last frame
+     struct TapUp
+     {
+@@ -84,6 +89,7 @@ namespace
+     float g_faceX = 0.0f, g_faceY = 1.0f;       // the hero's last walking direction (screen)
+     bool g_moving = false;
+     int64_t g_orderQpc = 0;                     // the last move order or check (HeroMove)
++    int64_t g_resumeWalk = 0;
+ 
+     struct Attack
+     {
+@@ -124,6 +130,28 @@ namespace
+     constexpr uint32_t kUiButtons = Gamepad::A | Gamepad::B | Gamepad::X | Gamepad::Up | Gamepad::Down |
+         Gamepad::Left | Gamepad::Right;
+     constexpr uint32_t kBookButtons = Gamepad::B | Gamepad::LB | Gamepad::RB | Gamepad::Up | Gamepad::Down;
++    constexpr uint32_t kPointerClick = Gamepad::A | Gamepad::R3;
++    constexpr uint32_t kDualButtons = kPointerClick | Gamepad::X | Gamepad::B | Gamepad::Y | Gamepad::Start;
++
++    constexpr std::pair<ButtonAction, Action> kRemappedKeys[] = {
++        {ButtonAction::Pause, Action::Pause}, {ButtonAction::Overview, Action::Minimap}, {ButtonAction::WorldMap, Action::WorldMap},
++        {ButtonAction::Heal, Action::Heal}, {ButtonAction::Concentration, Action::Concentration},
++        {ButtonAction::Antidote, Action::Antidote}, {ButtonAction::HealHirelings, Action::HealHirelings},
++        {ButtonAction::Collect, Action::PickUpAll}, {ButtonAction::StandStill, Action::StandStill}, {ButtonAction::ShowItems, Action::ShowItems},
++        {ButtonAction::Weapon1, Action::Weapon1}, {ButtonAction::Weapon2, Action::Weapon2}, {ButtonAction::Weapon3, Action::Weapon3},
++        {ButtonAction::Weapon4, Action::Weapon4}, {ButtonAction::Weapon5, Action::Weapon5}, {ButtonAction::Art1, Action::Art1},
++        {ButtonAction::Art2, Action::Art2}, {ButtonAction::Art3, Action::Art3}, {ButtonAction::Art4, Action::Art4}, {ButtonAction::Art5, Action::Art5},
++    };
++
++    constexpr std::pair<ButtonAction, uint32_t> kRemappedDirections[] = {
++        {ButtonAction::NavUp, Gamepad::Up}, {ButtonAction::NavDown, Gamepad::Down},
++        {ButtonAction::NavLeft, Gamepad::Left}, {ButtonAction::NavRight, Gamepad::Right},
++    };
++
++    bool dualStick()
++    {
++        return Config::controller.dualStick && UiCanvas::dualStickAvailable();
++    }
+ 
+     // A held direction (stick or D-pad) as presses: one when pushed, more while held.
+     struct Repeat
+@@ -189,6 +217,16 @@ namespace
+         }
+     }
+ 
++    void moveCursor(float x, float y, float dt)
++    {
++        const float magnitude = std::sqrt(x * x + y * y);
++        if (magnitude > 0.0f)
++        {
++            const float speed = Config::controller.cursorSpeed * uiScale() * magnitude * dt;
++            setCursor(g_x + x * speed, g_y - y * speed);
++        }
++    }
++
+     // Pressed now, released 80 ms later like a key press: the game polls some keys (Enter in NPC dialogs) at its own
+     // pace and can miss a key that is down for a single frame.
+     void tap(int vk)
+@@ -236,6 +274,8 @@ namespace
+         g_attack = {};
+         g_ground = {};
+         g_use = 0;
++        g_walkCursor = -1;
++        g_resumeWalk = 0;
+         if (g_moving)
+         {
+             HeroMove::stop();
+@@ -262,6 +302,11 @@ namespace
+             ScreenToClient(window, &p);
+             p = WindowFit::clientToGame(p);     // a resized window
+         }
++        if (dualStick())
++        {
++            p.x = std::clamp(p.x, 0L, static_cast<LONG>(Resolution::width() - 1));
++            p.y = std::clamp(p.y, 0L, static_cast<LONG>(Resolution::height() - 1));
++        }
+         g_x = static_cast<float>(p.x);
+         g_y = static_cast<float>(p.y);
+         g_cursor = pack(p.x, p.y);
+@@ -372,11 +417,12 @@ namespace
+         }
+         if (inGame && UiNav::npcDialogOpen() && !UiNav::modal())
+         {
+-            return Context::Dialog;
++            // DualStick uses the remap-aware cursor controls for the NPC dialog and the log book.
++            return dualStick() ? Context::Ui : Context::Dialog;
+         }
+         if (inGame && !g_cursorMode && UiNav::logBook() && !UiNav::modal())
+         {
+-            return Context::Book;
++            return dualStick() ? Context::Ui : Context::Book;
+         }
+         float hx, hy;
+         if (!inGame || g_cursorMode || windowOpen() || !AimAssist::hero(hx, hy))
+@@ -532,20 +578,21 @@ namespace
+         }
+     }
+ 
+-    void uiFrame(float dt, const Bindings::Set& pressed)
++    void uiFrame(float dt, const Bindings::Set& pressed, const ButtonRemap::Frame& remap, bool firstMappedPress)
+     {
+         const Gamepad::State& s = Gamepad::state();
+-        // Left stick: the cursor, slow near the center for aiming at small things.
+-        const float magnitude = std::sqrt(s.lx * s.lx + s.ly * s.ly);
+-        if (magnitude > 0.0f)
+-        {
+-            const float speed = Config::controller.cursorSpeed * uiScale() * magnitude * dt;
+-            setCursor(g_x + s.lx * speed, g_y - s.ly * speed);
+-        }
++        const bool dual = dualStick();
++        moveCursor(dual ? s.rx : s.lx, dual ? s.ry : s.ly, dt);
+         // D-pad: to the next control that way, repeating while held.
+         const int64_t now = qpc();
+-        const uint32_t dpad = s.buttons & (Gamepad::Up | Gamepad::Down | Gamepad::Left | Gamepad::Right);
+-        const uint32_t dpadPressed = Gamepad::pressed() & dpad;
++        const uint32_t overridden = firstMappedPress ? UINT32_MAX : dual ? g_buttonRemap.mask() : 0;
++        uint32_t dpad = s.buttons & ~overridden & (Gamepad::Up | Gamepad::Down | Gamepad::Left | Gamepad::Right);
++        uint32_t dpadPressed = Gamepad::pressed() & dpad;
++        for (const auto& [action, direction] : kRemappedDirections)
++        {
++            if (remap.held(action)) dpad |= direction;
++            if (remap.pressed(action)) dpadPressed |= direction;
++        }
+         if (dpadPressed)
+         {
+             g_repeatButton = dpadPressed & (~dpadPressed + 1);
+@@ -566,8 +613,9 @@ namespace
+         }
+         // A / X: left / right mouse button (held: drag), B: Esc. A second A within the double-click time and
+         // distance is a double click, as Windows makes of the mouse's (loading a savegame, ...); a third starts over.
+-        const uint32_t buttons = s.buttons & ~g_suppressed;
+-        const bool aDown = (buttons & Gamepad::A) != 0;
++        const uint32_t buttons = s.buttons & ~g_suppressed & ~overridden;
++        const uint32_t buttonPresses = Gamepad::pressed() & buttons;
++        const bool aDown = (buttons & Gamepad::A) != 0 || remap.held(ButtonAction::LeftClick);
+         if (aDown && !Inject::held(VK_LBUTTON))
+         {
+             const DWORD tick = GetTickCount();
+@@ -582,17 +630,25 @@ namespace
+         else if (!aDown)
+         {
+             Inject::button(VK_LBUTTON, false);
++            if (dual && (buttonPresses & Gamepad::R3))
++            {
++                const POINT pointer = unpack(g_cursor.load(std::memory_order_relaxed));
++                Inject::clickAt(VK_LBUTTON, pointer.x, pointer.y);
++            }
+         }
+         // X: a menu screen's second button ("Erstellen") if it has one, else the right mouse button.
+-        UiNav::Rect r;
+-        const bool secondary = UiNav::screenButton(UiNav::ScreenButton::Secondary, r);
++        UiNav::Rect r{};
++        const bool secondary = !dual && UiNav::screenButton(UiNav::ScreenButton::Secondary, r);
+         if (secondary && (Gamepad::pressed() & Gamepad::X))
+         {
+             click((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f);
+         }
+-        Inject::button(VK_RBUTTON, !secondary && (buttons & Gamepad::X) != 0);
++        Inject::button(VK_RBUTTON, !secondary && ((buttons & Gamepad::X) != 0 || remap.held(ButtonAction::RightClick)));
+         // LB / RB: the inventory's previous / next page.
+-        if (const uint32_t shoulder = Gamepad::pressed() & (Gamepad::LB | Gamepad::RB); shoulder && GearNav::windowOpen())
++        uint32_t shoulder = Gamepad::pressed() & ~overridden & (Gamepad::LB | Gamepad::RB);
++        if (remap.pressed(ButtonAction::PreviousTab)) shoulder |= Gamepad::LB;
++        if (remap.pressed(ButtonAction::NextTab)) shoulder |= Gamepad::RB;
++        if (shoulder && GearNav::windowOpen())
+         {
+             // A mod's screen or window pages with them (the mod manager's tabs and list, ...).
+             GearNav::postPage((shoulder & Gamepad::RB) ? 1 : -1);
+@@ -605,15 +661,33 @@ namespace
+                 click(x, y);
+             }
+         }
++        const int windowDirection = static_cast<int>(remap.pressed(ButtonAction::RightWindow)) -
++            static_cast<int>(remap.pressed(ButtonAction::LeftWindow));
++        if (windowDirection)
++        {
++            float x, y;
++            if (UiNav::windowStep(windowDirection, g_x, g_y, x, y)) setCursor(x, y);
++        }
+         // Start / B on a menu screen with such buttons: "Weiter" / "Logout", "Beitreten" / "Zurück" (Esc doesn't
+         // leave every one).
+         uint32_t taken = kUiButtons;
+-        if ((Gamepad::pressed() & Gamepad::Start) && UiNav::screenButton(UiNav::ScreenButton::Accept, r))
++        if (dual)
++        {
++            taken |= kDualButtons;
++            if (buttonPresses & Gamepad::Start) tap(VK_ESCAPE);
++            if (UiCanvas::inGame())
++            {
++                if ((buttonPresses & Gamepad::Y) || remap.pressed(ButtonAction::Inventory)) tap('I');
++                if (remap.pressed(ButtonAction::WorldMap)) tap('M');
++                if (remap.pressed(ButtonAction::Overview)) pressKey(Bindings::info(Action::Minimap), false, true);
++            }
++        }
++        else if ((Gamepad::pressed() & Gamepad::Start) && UiNav::screenButton(UiNav::ScreenButton::Accept, r))
+         {
+             click((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f);
+             taken |= Gamepad::Start;
+         }
+-        if (Gamepad::pressed() & Gamepad::B)
++        if (((dual ? buttonPresses : Gamepad::pressed()) & Gamepad::B) || remap.pressed(ButtonAction::Back))
+         {
+             // A message box's Cancel (Esc cancels few of them), else Esc.
+             float x, y;
+@@ -635,18 +709,12 @@ namespace
+             }
+         }
+         // Right stick: the mouse wheel (lists, zoom).
+-        if (s.ry == 0.0f)
+-        {
+-            g_wheel = 0.0f;
+-        }
+-        g_wheel += s.ry * kWheelRate * dt;
+-        for (; g_wheel >= 1.0f; g_wheel -= 1.0f)
+-        {
+-            Inject::wheel(WHEEL_DELTA);
+-        }
+-        for (; g_wheel <= -1.0f; g_wheel += 1.0f)
++        if (!dual)
+         {
+-            Inject::wheel(-WHEEL_DELTA);
++            if (s.ry == 0.0f) g_wheel = 0.0f;
++            g_wheel += s.ry * kWheelRate * dt;
++            for (; g_wheel >= 1.0f; g_wheel -= 1.0f) Inject::wheel(WHEEL_DELTA);
++            for (; g_wheel <= -1.0f; g_wheel += 1.0f) Inject::wheel(-WHEEL_DELTA);
+         }
+         windowKeys(pressed, taken);
+     }
+@@ -760,6 +828,7 @@ namespace
+     // hold-to-walk gives. `order` false: an attack takes over and gives its own.
+     void stopMoving(bool order)
+     {
++        g_walkCursor = -1;
+         if (!g_moving)
+         {
+             return;
+@@ -779,7 +848,7 @@ namespace
+ 
+     // The cursor goes `radius` ahead of the hero and the hero follows it (HeroMove), in any direction to the pixel.
+     // One order starts the walk; a hero something stopped gets it again, so he walks on once the way is free.
+-    void walk(float mx, float my, float magnitude)
++    void walk(float mx, float my, float magnitude, bool separateCursor = false)
+     {
+         if (magnitude <= 0.0f)
+         {
+@@ -788,13 +857,25 @@ namespace
+         }
+         const float dx = mx / magnitude, dy = my / magnitude;
+         const float radius = static_cast<float>(Config::controller.moveRadius);
+-        AimAssist::pickNothing();   // the cursor ahead never highlights what it passes over
+         Inject::key(VK_SHIFT, Config::controller.walk && magnitude < 0.5f);
+         float gx, gy;
+         heroGround(gx, gy);
+-        setCursor(gx + dx * radius, gy + dy * radius);
++        const float walkX = gx + dx * radius, walkY = gy + dy * radius;
++        int x, y;
++        if (separateCursor)
++        {
++            x = static_cast<int>(std::lround(std::clamp(walkX, 0.0f, static_cast<float>(Resolution::width() - 1))));
++            y = static_cast<int>(std::lround(std::clamp(walkY, 0.0f, static_cast<float>(Resolution::height() - 1))));
++            g_walkCursor = pack(x, y);
++        }
++        else
++        {
++            AimAssist::pickNothing();   // the cursor ahead never highlights what it passes over
++            setCursor(walkX, walkY);
++            x = static_cast<int>(std::lround(g_x));
++            y = static_cast<int>(std::lround(g_y));
++        }
+         const int64_t now = qpc();
+-        const int x = static_cast<int>(std::lround(g_x)), y = static_cast<int>(std::lround(g_y));
+         if (!g_moving)
+         {
+             g_moving = true;
+@@ -1153,6 +1234,42 @@ namespace
+         return a == Action::Primary || a == Action::Secondary || (a >= Action::Art1 && a <= Action::Art5);
+     }
+ 
++    void dualGameFrame(Bindings::Set held, Bindings::Set pressed, const ButtonRemap::Frame& remap, float dt, int64_t now)
++    {
++        const Gamepad::State& s = Gamepad::state();
++        moveCursor(s.rx, s.ry, dt);
++        const bool back = (remap.defaultPresses & (Gamepad::B | Gamepad::Start)) || remap.pressed(ButtonAction::Back);
++        const bool inventory = (remap.defaultPresses & Gamepad::Y) || remap.pressed(ButtonAction::Inventory);
++        const bool left = (remap.defaultPresses & kPointerClick) || remap.pressed(ButtonAction::LeftClick);
++        const bool right = (remap.defaultPresses & Gamepad::X) || remap.pressed(ButtonAction::RightClick);
++        if (back || inventory || left || right)
++        {
++            stopMoving(false);
++            // Let the game apply the real pointer command before another left-stick follow order.
++            g_resumeWalk = now + g_qpcFrequency * 150 / 1000;
++            const POINT pointer = unpack(g_cursor.load(std::memory_order_relaxed));
++            if (back) tap(VK_ESCAPE);
++            else if (inventory) tap('I');
++            else if (left) Inject::clickAt(VK_LBUTTON, pointer.x, pointer.y);
++            else Inject::clickAt(VK_RBUTTON, pointer.x, pointer.y);
++        }
++        if (now >= g_resumeWalk)
++        {
++            walk(s.lx, -s.ly, std::sqrt(s.lx * s.lx + s.ly * s.ly), true);
++        }
++        for (const auto& [action, binding] : kRemappedKeys)
++        {
++            const int i = static_cast<int>(binding);
++            if (remap.held(action)) held.set(i);
++            if (remap.pressed(action)) pressed.set(i);
++        }
++        for (int i = 0; i < Bindings::actionCount; ++i)
++        {
++            const Bindings::Info& info = Bindings::info(static_cast<Action>(i));
++            if (info.vk) pressKey(info, held[i], pressed[i]);
++        }
++    }
++
+     void gameFrame(const Bindings::Set& held, const Bindings::Set& pressed, float dt)
+     {
+         const Gamepad::State& s = Gamepad::state();
+@@ -1477,6 +1594,17 @@ void Controller::install()
+         return;
+     }
+     Bindings::load(ConfigFile::path());
++    if (dualStick())
++    {
++        for (size_t i = 0; i < ButtonRemap::keys.size(); ++i)
++        {
++            wchar_t value[64] = {};
++            GetPrivateProfileStringW(L"Controller.Remap", ButtonRemap::keys[i], L"default", value,
++                static_cast<DWORD>(std::size(value)), ConfigFile::path().c_str());
++            g_buttonRemap.set(i, ButtonRemap::parse(value));
++        }
++        LOG("SacredBild_ButtonRemap_V1: {} explicit DualStick bindings", g_buttonRemap.count());
++    }
+     AimAssist::install();
+     if (!UiCanvas::enabled())
+     {
+@@ -1486,6 +1614,15 @@ void Controller::install()
+     LOG("Controller: on (deadzone {}%, cursor {} px/s, walk radius {} px, aim {} px / {} degrees)",
+         Config::controller.deadzone, Config::controller.cursorSpeed, Config::controller.moveRadius,
+         Config::controller.aimRange, Config::controller.aimCone);
++    if (Config::controller.dualStick)
++    {
++        LOG("SacredBild_DualStick_V1: {}", dualStick() ? "active" : "unavailable (native walk readers not found)");
++    }
++}
++
++void Controller::focusLost()
++{
++    g_lostFocus.store(true, std::memory_order_relaxed);
+ }
+ 
+ void Controller::onFrame()
+@@ -1528,11 +1665,19 @@ void Controller::onFrame()
+         return true;
+     });
+ 
+-    g_suppressed &= Gamepad::state().buttons;
+-    const uint32_t buttons = Focus::foreground() ? Gamepad::state().buttons & ~g_suppressed : 0;
++    const uint32_t rawButtons = Gamepad::state().buttons;
++    const bool foreground = Focus::foreground();
++    const bool dual = dualStick();
++    g_suppressed &= rawButtons;
++    if (foreground && g_lostFocus.exchange(false, std::memory_order_relaxed) && dual)
++    {
++        g_suppressed |= rawButtons & g_buttonRemap.mask();
++    }
++    const uint32_t buttons = foreground ? rawButtons & ~g_suppressed : 0;
+     // The radial menu comes first: while it is open, B, LB and RB are its own, not combinations with LT.
+     Radial::Result radial;
+-    if (g_context == Context::Game && !Overlay::isOpen() && InputMode::controller() && radialAvailable())
++    ButtonRemap::Frame remap = dual ? g_buttonRemap.input(buttons, Gamepad::pressed()) : ButtonRemap::Frame{};
++    if (!dual && g_context == Context::Game && !Overlay::isOpen() && InputMode::controller() && radialAvailable())
+     {
+         const Gamepad::State& s = Gamepad::state();
+         bool chorded = false;
+@@ -1553,7 +1698,8 @@ void Controller::onFrame()
+     // What the wheel had stays its own until released.
+     g_suppressed |= g_radialMasked & ~radial.masked & Gamepad::state().buttons;
+     g_radialMasked = radial.masked;
+-    const Bindings::Set held = g_resolver.update(buttons & ~radial.masked & ~g_suppressed);
++    const uint32_t bindingButtons = dual ? remap.defaults & ~kDualButtons : buttons;
++    const Bindings::Set held = g_resolver.update(bindingButtons & ~radial.masked & ~g_suppressed);
+     const Bindings::Set pressed = held & ~g_held;
+     g_held = held;
+ 
+@@ -1577,7 +1723,8 @@ void Controller::onFrame()
+         }
+         return;
+     }
+-    if (!g_drive)
++    const bool tookOver = !g_drive;
++    if (tookOver)
+     {
+         start();
+     }
+@@ -1599,7 +1746,7 @@ void Controller::onFrame()
+     {
+         GearNav::postMenu();
+     }
+-    if (Gamepad::pressed() & Gamepad::Back)
++    if (Gamepad::pressed() & Gamepad::Back & ~(dual ? g_buttonRemap.mask() : 0u))
+     {
+         GearNav::postSelect();      // Sacred Gear's Mods button of the escape menu answers it
+     }
+@@ -1608,21 +1755,27 @@ void Controller::onFrame()
+         traceUi(manager);
+     }
+     const Context context = detect();
++    const bool firstMappedPress = tookOver && g_context == Context::None && remap.actionPresses &&
++        (context == Context::Ui || context == Context::Game);
+     if (context != g_context)
+     {
+         LOG("Controller: context {} -> {} (gear modal {} window {} | game window {} cursor mode {} | UiNav modal {})",
+             static_cast<int>(g_context), static_cast<int>(context), GearNav::modal(), GearNav::windowOpen(),
+             UiState::cursorWindowShown(), g_cursorMode, UiNav::modal() != nullptr);
+-        // Nothing acts in this frame: what is held now is the last context's.
+-        releaseAll();
+-        if (context == Context::None)
++        if (!firstMappedPress)
+         {
+-            Targeting::reset();
++            // A real context change never carries held buttons into the next window or into the world.
++            releaseAll();
++            if (context == Context::None) Targeting::reset();
++            g_context = context;
++            return;
+         }
++        // Taking over from the mouse has no prior controller context. Let only fresh explicit bindings act.
++        g_suppressed |= remap.defaults;
++        remap = remap.explicitPressesOnly();
+         g_context = context;
+-        return;
+     }
+-    g_hideCursor = context == Context::Game || context == Context::Dialog || context == Context::Book;
++    g_hideCursor = !dual && (context == Context::Game || context == Context::Dialog || context == Context::Book);
+     if (context != Context::None)
+     {
+         lowHealthRumble();
+@@ -1634,8 +1787,14 @@ void Controller::onFrame()
+     }
+     if (context == Context::Ui)
+     {
+-        snapToModal();
+-        uiFrame(dt, pressed);
++        if (firstMappedPress && (remap.pressed(ButtonAction::LeftClick) || remap.pressed(ButtonAction::RightClick)))
++        {
++            // The old mouse position is already the player's chosen target, even on a modal window.
++            g_modal = UiNav::modal();
++            g_gearModal = GearNav::modal();
++        }
++        else snapToModal();
++        uiFrame(dt, firstMappedPress ? Bindings::Set{} : pressed, remap, firstMappedPress);
+     }
+     else if (context == Context::Dialog)
+     {
+@@ -1663,7 +1822,12 @@ void Controller::onFrame()
+         {
+             radialChosen(radial.action);
+         }
+-        if (!radial.open)
++        if (dual)
++        {
++            dualGameFrame(firstMappedPress ? Bindings::Set{} : held,
++                firstMappedPress ? Bindings::Set{} : pressed, remap, dt, now);
++        }
++        else if (!radial.open)
+         {
+             gameFrame(held, pressed, dt);
+         }
+@@ -1673,7 +1837,7 @@ void Controller::onFrame()
+         groundReticle();
+         Radial::draw(Resolution::width() * 0.5f, Resolution::height() * 0.5f, canvasScale());
+     }
+-    if (Config::controller.prompts && !radial.open)
++    if (Config::controller.prompts && !radial.open && !dual)
+     {
+         showPrompts(context, held);
+     }
+@@ -1681,6 +1845,7 @@ void Controller::onFrame()
+ 
+ bool Controller::cursor(POINT& client)
+ {
++    if (Inject::clickCursor(client)) return true;
+     if (g_overrideOn.load(std::memory_order_relaxed))
+     {
+         if (static_cast<int>(GetTickCount() - g_overrideUntil.load()) < 0)
+@@ -1698,6 +1863,14 @@ bool Controller::cursor(POINT& client)
+     return true;
+ }
+ 
++bool Controller::walkCursor(POINT& client)
++{
++    const int64_t position = g_walkCursor.load(std::memory_order_relaxed);
++    if (position < 0 || !Focus::foreground()) return false;
++    client = unpack(position);
++    return true;
++}
++
+ bool Controller::ownsCursor()
+ {
+     return g_drive.load(std::memory_order_relaxed) || g_overrideOn.load(std::memory_order_relaxed);
+diff --git a/src/bild/controller/controller.h b/src/bild/controller/controller.h
+index e8543d2..ace5a0b 100644
+--- a/src/bild/controller/controller.h
++++ b/src/bild/controller/controller.h
+@@ -15,9 +15,13 @@ namespace Controller
+ 
+     // Once per presented frame, on the presenting thread.
+     void onFrame();
++    // Called on the window thread when Windows deactivates the game.
++    void focusLost();
+ 
+     // The cursor the game reads instead of the mouse's (client pixels); false: the mouse's own.
+     bool cursor(POINT& client);
++    // Independent cursor point for the native follow-to-walk reads only.
++    bool walkCursor(POINT& client);
+     // The game must not move the system cursor (its view scrolling warps it) while the controller has the cursor.
+     bool ownsCursor();
+     // The game's cursor is not drawn: the controller walks and fights, or SacredBild's own screen is open. `caller`:
+diff --git a/src/bild/controller/inject.cpp b/src/bild/controller/inject.cpp
+index e9bbd20..04f7d8c 100644
+--- a/src/bild/controller/inject.cpp
++++ b/src/bild/controller/inject.cpp
+@@ -1,5 +1,6 @@
+ #include "inject.h"
+ #include "gear_nav.h"
++#include "display/focus.h"
+ #include "display/zoom.h"
+ 
+ #include <atomic>
+@@ -11,9 +12,11 @@ namespace
+     constexpr UINT kKeyMessage = WM_APP + 0x5B0;     // wParam: virtual key, lParam: as WM_KEYDOWN / WM_KEYUP's
+     constexpr UINT kMouseMessage = WM_APP + 0x5B1;   // wParam: the mouse message, lParam: its wParam
+     constexpr UINT kCallMessage = WM_APP + 0x5B2;    // wParam: function, lParam: context
++    constexpr UINT kClickMessage = WM_APP + 0x5B3;   // wParam: virtual mouse button, lParam: game-client position
+ 
+     std::atomic<HWND> g_window{nullptr};
+     std::atomic<uint8_t> g_held[256] = {};
++    thread_local const POINT* t_click = nullptr;
+ 
+     void post(UINT message, WPARAM wParam, LPARAM lParam)
+     {
+@@ -109,6 +112,18 @@ void Inject::button(int vk, bool down, bool doubleClick)
+     post(kMouseMessage, message, static_cast<LPARAM>(mouseKeys()));
+ }
+ 
++void Inject::clickAt(int vk, int x, int y)
++{
++    post(kClickMessage, static_cast<WPARAM>(vk), MAKELPARAM(x, y));
++}
++
++bool Inject::clickCursor(POINT& client)
++{
++    if (!t_click) return false;
++    client = *t_click;
++    return true;
++}
++
+ void Inject::wheel(int delta)
+ {
+     post(kMouseMessage, WM_MOUSEWHEEL, static_cast<LPARAM>(MAKEWPARAM(mouseKeys(), static_cast<WORD>(static_cast<SHORT>(delta)))));
+@@ -166,6 +181,23 @@ bool Inject::unwrap(HWND window, UINT message, WPARAM wParam, LPARAM lParam, WND
+ {
+     switch (message)
+     {
++    case kClickMessage:
++    {
++        result = 0;
++        if (!Focus::foreground()) return true;
++        const bool left = wParam == VK_LBUTTON;
++        if (!left && wParam != VK_RBUTTON) return true;
++        const POINT point{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
++        const POINT* previous = t_click;
++        t_click = &point;
++        const WPARAM keys = mouseKeys();
++        CallWindowProcA(game, window, WM_MOUSEMOVE, keys, lParam);
++        CallWindowProcA(game, window, left ? WM_LBUTTONDOWN : WM_RBUTTONDOWN,
++            keys | (left ? MK_LBUTTON : MK_RBUTTON), lParam);
++        result = CallWindowProcA(game, window, left ? WM_LBUTTONUP : WM_RBUTTONUP, keys, lParam);
++        t_click = previous;
++        return true;
++    }
+     case kKeyMessage:
+     {
+         const bool down = (static_cast<uint32_t>(lParam) & (1u << 31)) == 0;
+diff --git a/src/bild/controller/inject.h b/src/bild/controller/inject.h
+index 3675750..982c9f9 100644
+--- a/src/bild/controller/inject.h
++++ b/src/bild/controller/inject.h
+@@ -18,6 +18,9 @@ namespace Inject
+     // getClientCursorPos), and the held state. `doubleClick`: WM_xBUTTONDBLCLK instead of the down message, what
+     // Windows sends for the second click of a double click (the game's window class asks for them).
+     void button(int vk, bool down, bool doubleClick = false);
++    // One click at a fixed game-client point, processed as a unit on the game's own window thread.
++    void clickAt(int vk, int x, int y);
++    bool clickCursor(POINT& client);
+     void wheel(int delta);
+     // WM_MOUSEMOVE: the game moves its cursor on mouse messages only.
+     void mouseMove();
+diff --git a/src/bild/controller/ui_nav.cpp b/src/bild/controller/ui_nav.cpp
+index 460ec65..7285393 100644
+--- a/src/bild/controller/ui_nav.cpp
++++ b/src/bild/controller/ui_nav.cpp
+@@ -1328,6 +1328,43 @@ bool UiNav::inventoryTab(int step, float& outX, float& outY)
+     return false;
+ }
+ 
++bool UiNav::windowStep(int step, float x, float y, float& outX, float& outY)
++{
++    if (UiState::mode() != UiState::Mode::Game || modal() || GearNav::modal()) return false;
++    using Window = UiState::Window;
++    struct Panel { cUI_Window2* window; Rect rect; };
++    std::vector<Panel> panels;
++    for (int i = 0; i < static_cast<int>(Window::count); ++i)
++    {
++        const auto id = static_cast<Window>(i);
++        if (!UiState::cursorWindow(id)) continue;
++        cUI_Window2* window = UiState::window(id);
++        Rect rect{};
++        if (controlRect(window, window, rect)) panels.push_back({window, rect});
++    }
++    if (panels.empty()) return false;
++    std::stable_sort(panels.begin(), panels.end(), [](const Panel& a, const Panel& b) {
++        const float ax = a.rect.left + a.rect.right, bx = b.rect.left + b.rect.right;
++        return ax != bx ? ax < bx : a.rect.top > b.rect.top;
++    });
++    int current = -1;
++    const int count = static_cast<int>(panels.size());
++    for (int i = 0; i < count; ++i)
++    {
++        const Rect& rect = panels[i].rect;
++        if (x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) current = i;
++    }
++    const Panel& target = panels[current < 0 ? (step > 0 ? 0 : count - 1) : (current + step + count) % count];
++    std::vector<Point> stops;
++    collectWindow(target.window, stops);
++    const auto first = std::min_element(stops.begin(), stops.end(), [](const Point& a, const Point& b) {
++        return a.y != b.y ? a.y < b.y : a.x < b.x;
++    });
++    outX = first != stops.end() ? first->x : (target.rect.left + target.rect.right) * 0.5f;
++    outY = first != stops.end() ? first->y : (target.rect.top + target.rect.bottom) * 0.5f;
++    return true;
++}
++
+ bool UiNav::next(float x, float y, float dx, float dy, float& outX, float& outY)
+ {
+     const float length = std::sqrt(dx * dx + dy * dy);
+diff --git a/src/bild/controller/ui_nav.h b/src/bild/controller/ui_nav.h
+index e344c7d..38409f7 100644
+--- a/src/bild/controller/ui_nav.h
++++ b/src/bild/controller/ui_nav.h
+@@ -22,6 +22,8 @@ namespace UiNav
+     // The center of the nearest control from (x, y) in direction (dx, dy) (screen pixels, y down); false if there is
+     // none that way.
+     bool next(float x, float y, float dx, float dy, float& outX, float& outY);
++    // The first control of the next visible in-game panel, moving left (-1) or right (1) with wraparound.
++    bool windowStep(int step, float x, float y, float& outX, float& outY);
+ 
+     // The class of a game object from the exe's RTTI ("cUI_BusyDlg"), "?" if it has none.
+     std::string className(const void* object);
+diff --git a/src/bild/ddraw9/surface.cpp b/src/bild/ddraw9/surface.cpp
+index f74f2e8..9de45d3 100644
+--- a/src/bild/ddraw9/surface.cpp
++++ b/src/bild/ddraw9/surface.cpp
+@@ -3,10 +3,17 @@
+ #include "ddraw9/format.h"
+ #include "ddraw9/gpu.h"
+ #include "log.h"
++#include "settings/config/ddraw.h"
++#include "settings/config/render.h"
+ 
+ #include <algorithm>
+ #include <cstring>
++#include <fstream>
++#include <format>
++#include <libdeflate.h>
+ #include <mutex>
++#include <unordered_set>
++#include <zlib.h>
+ 
+ namespace DDraw9
+ {
+@@ -122,6 +129,206 @@ namespace DDraw9
+         Surface::PageGone g_fontPageGone = nullptr;
+         thread_local Surface* t_lastLocked = nullptr;
+         thread_local const void* t_lastLockedBits = nullptr;
++
++        constexpr size_t kMiB = 1024 * 1024;
++        std::atomic<size_t> g_worldBytes = 0;
++        std::atomic<unsigned> g_worldUploads = 0;
++        std::atomic<unsigned> g_modelUploads = 0;
++
++        struct WorldPack
++        {
++            const char* directory;
++            unsigned scale;
++            std::unordered_set<uint64_t> keys;
++            std::unordered_set<uint64_t> models;
++        };
++
++        WorldPack loadWorldPack(const char* directory, unsigned scale)
++        {
++            WorldPack result{directory, scale, {}, {}};
++            std::ifstream index(std::format("{}/texture-index.txt", directory), std::ios::binary);
++            std::string magic;
++            unsigned version, fileScale;
++            if (!(index >> magic >> version >> fileScale) || magic != "sacred-world-textures" ||
++                version != 1 || fileScale != scale)
++            {
++                return result;
++            }
++            for (uint64_t key; index >> std::hex >> key;)
++            {
++                result.keys.insert(key);
++                if (result.keys.size() > 50000)
++                {
++                    return WorldPack{};
++                }
++            }
++            if (!index.eof() || result.keys.empty())
++            {
++                return WorldPack{};
++            }
++            std::ifstream models(std::format("{}/model-index.txt", directory), std::ios::binary);
++            for (uint64_t key; models >> std::hex >> key;)
++            {
++                if (result.keys.contains(key))
++                {
++                    result.models.insert(key);
++                }
++            }
++            LOG("World texture pack: {} entries at {}x, {} model materials", result.keys.size(), result.scale, result.models.size());
++            return result;
++        }
++
++        const WorldPack& worldPack(unsigned scale)
++        {
++            if (scale == 4)
++            {
++                static const WorldPack pack = loadWorldPack("HD-Textures-4x", 4);
++                return pack;
++            }
++            static const WorldPack pack = loadWorldPack("HD-Textures", 2);
++            return pack;
++        }
++
++        uint64_t worldKey(UINT w, UINT h, d9::D3DFORMAT format, const uint8_t* pixels, int pitch)
++        {
++            if (!pixels)
++            {
++                return 0;
++            }
++            const uint32_t pakFormat = format == d9::D3DFMT_A4R4G4B4 ? 4u : 6u;
++            const uint32_t header[] = {w, h, pakFormat};
++            uint32_t crc = crc32(0, reinterpret_cast<const Bytef*>(header), sizeof(header));
++            uint32_t adler = libdeflate_adler32(1, header, sizeof(header));
++            const UINT rowBytes = w * (pakFormat == 4 ? 2 : 4);
++            for (UINT y = 0; y < h; ++y)
++            {
++                crc = crc32(crc, pixels + size_t(y) * pitch, rowBytes);
++                adler = libdeflate_adler32(adler, pixels + size_t(y) * pitch, rowBytes);
++            }
++            const uint64_t key = (uint64_t(crc) << 32) | adler;
++            const auto scale = Config::render.worldTextureScale;
++            return worldPack(scale).keys.contains(key) || (scale == 4 && worldPack(2).keys.contains(key)) ? key : 0;
++        }
++    }
++
++    bool Surface::worldPackActive()
++    {
++        const auto scale = Config::render.worldTextureScale;
++        return Config::ddraw.d3d9 && scale && (!worldPack(scale).keys.empty() || (scale == 4 && !worldPack(2).keys.empty()));
++    }
++
++    void Surface::releaseWorldTexture()
++    {
++        if (m_worldTexture)
++        {
++            m_worldTexture->Release();
++            m_worldTexture = nullptr;
++            g_worldBytes.fetch_sub(m_worldBytes, std::memory_order_relaxed);
++            m_worldBytes = 0;
++        }
++    }
++
++    d9::IDirect3DTexture9* Surface::worldTexture()
++    {
++        std::scoped_lock lock(m_lock);
++        const uint64_t key = m_worldKey.load(std::memory_order_relaxed);
++        if (key == m_worldTried)
++        {
++            return m_worldTexture;
++        }
++        releaseWorldTexture();
++        m_worldTried = key;
++        if (!key)
++        {
++            return nullptr;
++        }
++        const unsigned requested = Config::render.worldTextureScale;
++        for (unsigned scale = requested; scale >= 2; scale /= 2)
++        {
++            const auto& pack = worldPack(scale);
++            if (!pack.keys.contains(key))
++            {
++                continue;
++            }
++            const bool model = pack.models.contains(key);
++            const UINT w = width() * scale, h = height() * scale;
++            const size_t bytes = size_t(w) * h * 4;
++            // Reserve part of the 32-bit game's texture budget for the hero and enemy models.
++            const size_t budget = (requested == 4 ? 512 : 256) * kMiB;
++            const size_t modelReserve = model ? 0 : (requested == 4 ? 128 : 64) * kMiB;
++            const size_t fallbackReserve = scale == 4 ? (model ? 32 : 64) * kMiB : 0;
++            const size_t limit = budget - modelReserve - fallbackReserve;
++            if (g_worldBytes.load(std::memory_order_relaxed) <= limit - bytes &&
++                uploadWorldTexture(pack.directory, key, w, h))
++            {
++                m_worldBytes = bytes;
++                g_worldBytes.fetch_add(bytes, std::memory_order_relaxed);
++                const unsigned count = ++g_worldUploads;
++                if (count < 4 || count % 128 == 0 || (model && ++g_modelUploads <= 64))
++                {
++                    LOG("World texture pack: uploaded {} ({}x{}, {}x {}, {:016x})", count, w, h, scale, model ? "model" : "world", key);
++                }
++                break;
++            }
++        }
++        return m_worldTexture;
++    }
++
++    bool Surface::uploadWorldTexture(const char* directory, uint64_t key, UINT w, UINT h)
++    {
++        const size_t bytes = size_t(w) * h * 4;
++        std::ifstream file(std::format("{}/{:016x}.bgraz", directory, key), std::ios::binary | std::ios::ate);
++        const auto length = file.tellg();
++        if (length <= 0 || uint64_t(length) > bytes + 65536)
++        {
++            return false;
++        }
++        std::vector<uint8_t> encoded(static_cast<size_t>(length));
++        std::vector<uint8_t> pixels(bytes);
++        if (!file.seekg(0).read(reinterpret_cast<char*>(encoded.data()), length))
++        {
++            return false;
++        }
++        const auto freeDecoder = [](libdeflate_decompressor* decoder) { libdeflate_free_decompressor(decoder); };
++        std::unique_ptr<libdeflate_decompressor, decltype(freeDecoder)> decoder(libdeflate_alloc_decompressor(), freeDecoder);
++        if (!decoder || libdeflate_zlib_decompress(decoder.get(), encoded.data(), encoded.size(), pixels.data(), bytes,
++                nullptr) != LIBDEFLATE_SUCCESS)
++        {
++            return false;
++        }
++        auto* device = Gpu::existingDevice();
++        d9::IDirect3DTexture9* staging = nullptr;
++        if (FAILED(device->CreateTexture(w, h, 1, 0, d9::D3DFMT_A8R8G8B8, d9::D3DPOOL_SYSTEMMEM, &staging, nullptr)))
++        {
++            return false;
++        }
++        d9::D3DLOCKED_RECT mapped;
++        HRESULT hr = staging->LockRect(0, &mapped, nullptr, 0);
++        if (SUCCEEDED(hr))
++        {
++            for (UINT y = 0; y < h; ++y)
++            {
++                std::memcpy(static_cast<uint8_t*>(mapped.pBits) + size_t(y) * mapped.Pitch,
++                    pixels.data() + size_t(y) * w * 4, size_t(w) * 4);
++            }
++            staging->UnlockRect(0);
++            hr = device->CreateTexture(w, h, 1, 0, d9::D3DFMT_A8R8G8B8, d9::D3DPOOL_DEFAULT, &m_worldTexture, nullptr);
++            if (SUCCEEDED(hr))
++            {
++                hr = device->UpdateTexture(staging, m_worldTexture);
++            }
++        }
++        staging->Release();
++        if (FAILED(hr))
++        {
++            if (m_worldTexture)
++            {
++                m_worldTexture->Release();
++                m_worldTexture = nullptr;
++            }
++            return false;
++        }
++        return true;
+     }
+ 
+     void Surface::setFontPageHooks(TextureOverride override, PageGone gone)
+@@ -137,6 +344,7 @@ namespace DDraw9
+ 
+     Surface::~Surface()
+     {
++        releaseWorldTexture();
+         if (m_fontPage && g_fontPageGone)
+         {
+             g_fontPageGone(this);
+@@ -605,6 +813,11 @@ namespace DDraw9
+             }
+             break;
+         case Kind::Texture:
++            if (!m_mapReadOnly)
++            {
++                m_worldKey.store(worldKey(width(), height(), m_format, m_worldBits, m_worldPitch), std::memory_order_relaxed);
++                m_worldBits = nullptr;
++            }
+             m_sysTexture->UnlockRect(0);
+             if (!m_mapReadOnly)
+             {
+@@ -643,6 +856,14 @@ namespace DDraw9
+             return hr;
+         }
+         m_locked = true;
++        if (m_kind == Kind::Texture && !m_mapReadOnly && !m_fontPage && m_colorKeySet == 0 &&
++            r.left == 0 && r.top == 0 && r.right == LONG(width()) && r.bottom == LONG(height()) &&
++            width() >= 16 && width() <= 512 && height() >= 16 && height() <= 512 &&
++            (m_format == d9::D3DFMT_A4R4G4B4 || m_format == d9::D3DFMT_A8R8G8B8) && worldPackActive())
++        {
++            m_worldBits = m.bits;
++            m_worldPitch = m.pitch;
++        }
+         *desc = m_desc;
+         desc->dwFlags |= DDSD_LPSURFACE | DDSD_PITCH;
+         desc->lpSurface = m.bits;
+@@ -1082,6 +1303,13 @@ namespace DDraw9
+                     return sharper;
+                 }
+             }
++            if (!m_fontPage && (hasWorldReplacement() || m_worldTexture))
++            {
++                if (auto* replacement = worldTexture())
++                {
++                    return replacement;
++                }
++            }
+             return m_gpuTexture;
+         }
+         if (m_kind == Kind::RenderTarget)
+diff --git a/src/bild/ddraw9/surface.h b/src/bild/ddraw9/surface.h
+index 6ac4293..a29ea37 100644
+--- a/src/bild/ddraw9/surface.h
++++ b/src/bild/ddraw9/surface.h
+@@ -96,6 +96,8 @@ namespace DDraw9
+         Surface* attachedDepth() const { return m_depth; }
+         // The texture to draw with; uploads changes made through the CPU first.
+         d9::IDirect3DBaseTexture9* texture();
++        static bool worldPackActive();
++        bool hasWorldReplacement() const { return !m_fontPage && m_worldKey.load(std::memory_order_relaxed) != 0; }
+         bool uploadPending() const { return m_dirty.load(std::memory_order_relaxed); }
+         // [UI] NativeFonts (render/font_shadow.h): a font page the game draws its text from. texture() hands out what
+         // the override gives for it (a sharper copy at the UI's scale) instead of the surface's own texture; the
+@@ -222,6 +224,15 @@ namespace DDraw9
+         d9::IDirect3DTexture9* m_gpuTexture = nullptr;
+         d9::IDirect3DSurface9* m_gpuLevel = nullptr;
+         d9::IDirect3DTexture9* m_sysTexture = nullptr;
++        d9::IDirect3DTexture9* m_worldTexture = nullptr;
++        std::atomic<uint64_t> m_worldKey = 0;
++        uint64_t m_worldTried = 0;
++        size_t m_worldBytes = 0;
++        const uint8_t* m_worldBits = nullptr;
++        int m_worldPitch = 0;
++        void releaseWorldTexture();
++        bool uploadWorldTexture(const char* directory, uint64_t key, UINT w, UINT h);
++        d9::IDirect3DTexture9* worldTexture();
+         d9::IDirect3DSurface9* m_sysLevel = nullptr;
+         std::atomic<bool> m_dirty{false};
+         bool m_fontPage = false;
+diff --git a/src/bild/display/focus.cpp b/src/bild/display/focus.cpp
+index ad0be6b..2fe052f 100644
+--- a/src/bild/display/focus.cpp
++++ b/src/bild/display/focus.cpp
+@@ -35,6 +35,34 @@ namespace
+     RECT g_target = {};     // the client area clipped to
+     RECT g_clip = {};       // what Windows made of it
+ 
++    // Both English GOG startup callers discard the return value. The original thiscall uses
++    // SetForegroundWindow / SetFocus with an infinite retry before and after creating the device.
++    // The game's normal window creation already asks Windows to show and activate it.
++    bool __fastcall showStartupWindow(void*, void*, HWND window, DWORD)
++    {
++        if (!IsWindow(window) || IsIconic(window)) return false;
++        if (!IsWindowVisible(window)) ShowWindowAsync(window, SW_SHOW);
++        InvalidateRect(window, nullptr, FALSE);
++        return true;
++    }
++
++    void removeStartupFocusWait()
++    {
++        const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
++        if (!base || Config::display.automationWindow || Sacred::Addr::mainWindowCreateReturn != base + 0x413c87) return;
++        const uintptr_t beforeDevice = base + 0x417ee1, afterDevice = base + 0x417f39;
++        if (!Patch::verify(beforeDevice - 7, {0x51, 0x52, 0xb9, 0x20, 0x03, 0x83, 0x01, 0xe8, 0x5a, 0x95, 0xff, 0xff, 0x55}) ||
++            !Patch::verify(afterDevice - 7, {0x51, 0x52, 0xb9, 0x20, 0x03, 0x83, 0x01, 0xe8, 0x02, 0x95, 0xff, 0xff, 0x68})) return;
++        const auto replacement = reinterpret_cast<void*>(&showStartupWindow);
++        if (!Patch::redirectCall(beforeDevice, replacement)) return;
++        if (!Patch::redirectCall(afterDevice, replacement))
++        {
++            Patch::redirectCall(beforeDevice, reinterpret_cast<void*>(base + 0x411440));
++            return;
++        }
++        LOG("Startup focus: Windows manages activation without a synchronous wait");
++    }
++
+     // One of the game's windows (the main window, a dialog, a message box) is in the foreground.
+     // Sacred Gear's automation (isolated input) keeps the game from ever taking the real foreground and exports the
+     // window it shows as the foreground one; optional, looked up until found (the DLL may load after this one).
+@@ -193,8 +221,10 @@ namespace
+         {
+             return 0;   // over the world the wheel zooms
+         }
+-        if ((message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) || (message == WM_ACTIVATEAPP && !wParam) ||
+-            message == WM_ENTERSIZEMOVE || message == WM_ENTERMENULOOP || message == WM_DESTROY)
++        const bool deactivated = (message == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) ||
++            (message == WM_ACTIVATEAPP && !wParam);
++        if (deactivated) Controller::focusLost();
++        if (deactivated || message == WM_ENTERSIZEMOVE || message == WM_ENTERMENULOOP || message == WM_DESTROY)
+         {
+             release();
+         }
+@@ -283,6 +313,7 @@ bool Focus::keyDown(int vk)
+ 
+ void Focus::install()
+ {
++    removeStartupFocusWait();
+     g_origGetAsyncKeyState = static_cast<GetAsyncKeyStateFn>(
+         Patch::iat("USER32.dll", "GetAsyncKeyState", reinterpret_cast<void*>(&hookGetAsyncKeyState)));
+     g_origSetCursorPos = static_cast<SetCursorPosFn>(
+diff --git a/src/bild/overlay/overlay.cpp b/src/bild/overlay/overlay.cpp
+index cb8ace0..06e5874 100644
+--- a/src/bild/overlay/overlay.cpp
++++ b/src/bild/overlay/overlay.cpp
+@@ -6,6 +6,7 @@
+ #include "controller/gamepad.h"
+ #include "controller/input_mode.h"
+ #include "settings/config/ddraw.h"
++#include "settings/config/display.h"
+ #include "log.h"
+ 
+ #include <imgui.h>
+@@ -15,6 +16,7 @@
+ 
+ #include <windowsx.h>
+ #include <atomic>
++#include <cstdio>
+ #include <initializer_list>
+ #include <mutex>
+ #include <string>
+@@ -27,6 +29,7 @@ namespace
+     std::atomic<Overlay::DrawFn> g_draw{nullptr};
+     std::atomic<DWORD> g_lastPresent{0};            // presents pass by: the overlay can show
+     std::atomic<bool> g_gamepadNavigation{true};
++    std::atomic<bool> g_fpsUnavailable{false};
+ 
+     d9::IDirect3DDevice9Ex* g_device = nullptr;     // ImGui's backends are initialized for it
+     HWND g_window = nullptr;
+@@ -269,8 +272,21 @@ namespace
+         analog(ImGuiKey_GamepadRStickDown, -s.ry);
+     }
+ 
+-    // One ImGui frame of the open screen; false closes it.
+-    bool frame(Overlay::DrawFn draw, HWND window)
++    void drawFrameRate(float fps)
++    {
++        char label[32];
++        std::snprintf(label, sizeof(label), "%.0f FPS", fps);
++        const ImVec2 origin(8.0f * g_scale, 8.0f * g_scale);
++        const ImVec2 size = ImGui::CalcTextSize(label);
++        const float padding = 6.0f * g_scale;
++        auto* list = ImGui::GetForegroundDrawList();
++        list->AddRectFilled(origin, ImVec2(origin.x + size.x + 2 * padding, origin.y + size.y + 2 * padding),
++            IM_COL32(10, 15, 13, 210), 3.0f * g_scale);
++        list->AddText(ImVec2(origin.x + padding, origin.y + padding), IM_COL32(245, 224, 172, 255), label);
++    }
++
++    // One ImGui frame of the open screen or passive frame rate overlay; false closes the screen.
++    bool frame(Overlay::DrawFn draw, HWND window, bool showFps = false)
+     {
+         {
+             std::vector<Message> queue;
+@@ -294,7 +310,7 @@ namespace
+             io.DisplaySize = ImVec2(static_cast<float>(g_backWidth), static_cast<float>(g_backHeight));   // not the client's
+         }
+         dropBackendGamepad();
+-        if (g_gamepadNavigation.load(std::memory_order_relaxed))
++        if (draw && g_gamepadNavigation.load(std::memory_order_relaxed))
+         {
+             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+         }
+@@ -302,13 +318,14 @@ namespace
+         {
+             io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+         }
+-        feedGamepad(io);
++        if (draw) feedGamepad(io);
+         // With the controller: no mouse cursor, and the selected item always marked (and drawn as hovered).
+         const bool controller = InputMode::controller();
+-        io.MouseDrawCursor = !controller;
+-        io.ConfigNavCursorVisibleAlways = controller;
++        io.MouseDrawCursor = draw && !controller;
++        io.ConfigNavCursorVisibleAlways = draw && controller;
+         ImGui::NewFrame();
+-        const bool keep = draw();
++        const bool keep = !draw || draw();
++        if (showFps) drawFrameRate(io.Framerate);
+         ImGui::Render();
+         return keep;
+     }
+@@ -320,23 +337,28 @@ namespace
+         rearmDemo();
+         Overlay::DrawFn draw = g_draw.load(std::memory_order_acquire);
+         const bool prompts = Prompts::pending();
+-        if (!draw && !prompts)
++        const bool showFps = Config::display.showFps && !g_fpsUnavailable.load(std::memory_order_relaxed);
++        bool imgui = draw || showFps;
++        if (!imgui && !prompts)
+         {
+             return;
+         }
+-        if (draw && !init(device, backBuffer, window))
++        // Serialize the context as well as the game device across the threads that present frames.
++        std::scoped_lock deviceLock(DDraw9::Gpu::stateLock());
++        if (imgui && !init(device, backBuffer, window))
+         {
+-            g_draw = nullptr;
++            if (showFps) g_fpsUnavailable = true;
++            if (draw) g_draw = nullptr;
+             draw = nullptr;
++            imgui = false;
+             if (!prompts)
+             {
+                 return;
+             }
+         }
+-        const bool keep = draw ? frame(draw, window) : true;
++        const bool keep = imgui ? frame(draw, window, showFps) : true;
+ 
+         // The render target, depth buffer and states below are the game's device's too: keep its other thread out.
+-        std::scoped_lock deviceLock(DDraw9::Gpu::stateLock());
+         d9::IDirect3DSurface9* target = nullptr;
+         d9::IDirect3DSurface9* depth = nullptr;
+         d9::D3DVIEWPORT9 viewport = {};
+@@ -353,7 +375,7 @@ namespace
+                 backBuffer->GetDesc(&desc);
+                 Prompts::draw(device, static_cast<float>(desc.Width), static_cast<float>(desc.Height));
+             }
+-            if (draw)
++            if (imgui)
+             {
+                 ImGui_ImplDX9_RenderDrawData(ImGui::GetDrawData());
+             }
+@@ -442,6 +464,7 @@ void Overlay::install()
+         LOG("Overlay: off ([DDraw] Backend=chain)");
+         return;
+     }
++    if (Config::display.showFps) LOG("SacredBild_ShowFps_V1: Direct3D 9 frame rate overlay enabled");
+     DDraw9::Gpu::setOverlay(&render);
+ }
+ 
+diff --git a/src/bild/render/atlas.cpp b/src/bild/render/atlas.cpp
+index 2d67eee..7187b22 100644
+--- a/src/bild/render/atlas.cpp
++++ b/src/bild/render/atlas.cpp
+@@ -1,5 +1,6 @@
+ #include "render/atlas.h"
+ #include "diag/d3d_stats.h"
++#include "ddraw9/surface.h"
+ #include "ddrawrhi/surface.h"
+ #include "settings/config/ddraw.h"
+ #include "log.h"
+@@ -259,6 +260,13 @@ bool TextureAtlas::place(IDirectDrawSurface7* texture, Entry& e, uint32_t frame,
+     {
+         return false;
+     }
++    if (Config::ddraw.d3d9)
++    {
++        if (const auto* surface = DDraw9::Surface::from(texture); surface && surface->hasWorldReplacement())
++        {
++            return false;
++        }
++    }
+     if (e.page && e.checkedFrame != frame)
+     {
+         e.checkedFrame = frame;
+diff --git a/src/bild/render/ground_mesh.cpp b/src/bild/render/ground_mesh.cpp
+index 4a5f795..64d0227 100644
+--- a/src/bild/render/ground_mesh.cpp
++++ b/src/bild/render/ground_mesh.cpp
+@@ -4,6 +4,7 @@
+ #include "device_proxy.h"
+ #include "display/resolution.h"
+ #include "ddraw9/ground.h"
++#include "ddraw9/surface.h"
+ #include "settings/config/ddraw.h"
+ #include "settings/config/debug.h"
+ #include "settings/config/render.h"
+@@ -930,6 +931,11 @@ void GroundMesh::install()
+     {
+         return;
+     }
++    if (DDraw9::Surface::worldPackActive())
++    {
++        LOG("Ground mesh: off with the world texture pack, preserving the replacement textures");
++        return;
++    }
+     if (!Config::ddraw.own())
+     {
+         LOG("Ground mesh: off, it needs [DDraw] Backend=d3d9 or nvrhi");
+diff --git a/src/bild/settings/SacredBild.ini b/src/bild/settings/SacredBild.ini
+index d3272fc..0fb9d5f 100644
+--- a/src/bild/settings/SacredBild.ini
++++ b/src/bild/settings/SacredBild.ini
+@@ -21,6 +21,8 @@ FpsLimit=60
+ FpsLimitMenu=30
+ ; Frame limit while the game is in the background (another window has the focus), in game and in the menus. 0 = off.
+ FpsLimitInactive=20
++; Display the measured frame rate over the game. Direct3D 9 backend only.
++ShowFps=0
+ ; Direct3D 9 backend: wait for the display's refresh when presenting (1), or show frames right away (0).
+ VSync=1
+ ; Direct3D 9 backend: frames the CPU may prepare ahead of the GPU. 1 = lowest input latency.
+diff --git a/src/bild/settings/config.cpp b/src/bild/settings/config.cpp
+index 0c7643f..3aa5f4b 100644
+--- a/src/bild/settings/config.cpp
++++ b/src/bild/settings/config.cpp
+@@ -200,6 +200,7 @@ void ConfigFile::load(const std::wstring& gameDir)
+     Config::display.fpsLimit = readInt(ini, L"Display", L"FpsLimit", Config::display.fpsLimit);
+     Config::display.fpsLimitMenu = readInt(ini, L"Display", L"FpsLimitMenu", Config::display.fpsLimitMenu);
+     Config::display.fpsLimitInactive = readInt(ini, L"Display", L"FpsLimitInactive", Config::display.fpsLimitInactive);
++    Config::display.showFps = readBool(ini, L"Display", L"ShowFps", Config::display.showFps);
+     Config::display.vsync = readInt(ini, L"Display", L"VSync", Config::display.vsync) != 0;
+     Config::display.maxFrameLatency = readInt(ini, L"Display", L"MaxFrameLatency", Config::display.maxFrameLatency);
+     Config::ui.scale = static_cast<float>(_wtof(readString(ini, L"UI", L"Scale", L"0").c_str()));
+@@ -274,6 +275,9 @@ void ConfigFile::load(const std::wstring& gameDir)
+     Config::render.batchGround = readInt(ini, L"Render", L"BatchGround", Config::render.batchGround) != 0;
+     Config::render.batchSprites = readInt(ini, L"Render", L"BatchSprites", Config::render.batchSprites) != 0;
+     Config::render.groundMesh = readInt(ini, L"Render", L"GroundMesh", Config::render.groundMesh) != 0;
++    const int legacyWorldScale = readBool(ini, L"Render", L"WorldTexturePack", true) ? 2 : 0;
++    const int worldScale = readInt(ini, L"Render", L"WorldTextureScale", legacyWorldScale);
++    Config::render.worldTextureScale = worldScale == 0 || worldScale == 2 || worldScale == 4 ? worldScale : legacyWorldScale;
+     Config::render.takeOverStatics = readInt(ini, L"Render", L"TakeOverStatics", Config::render.takeOverStatics) != 0;
+     Config::render.gearGfx = readInt(ini, L"Render", L"GearGfx", Config::render.gearGfx) != 0;
+     Config::render.batchParticles = readInt(ini, L"Render", L"BatchParticles", Config::render.batchParticles) != 0;
+@@ -329,6 +333,7 @@ void ConfigFile::load(const std::wstring& gameDir)
+     Config::net.publish = readInt(ini, L"Net", L"Publish", Config::net.publish) != 0;
+     Config::net.preferIpv6 = _wcsicmp(readString(ini, L"Net", L"Prefer", L"IPv6").c_str(), L"IPv4") != 0;
+     Config::controller.enabled = readBool(ini, L"Controller", L"Enabled", Config::controller.enabled);
++    Config::controller.dualStick = readBool(ini, L"Controller", L"DualStick", Config::controller.dualStick);
+     Config::controller.deadzone = std::clamp(readInt(ini, L"Controller", L"Deadzone", Config::controller.deadzone), 0, 90);
+     Config::controller.cursorSpeed = std::clamp(readInt(ini, L"Controller", L"CursorSpeed", Config::controller.cursorSpeed), 50, 5000);
+     Config::controller.moveRadius = std::clamp(readInt(ini, L"Controller", L"MoveRadius", Config::controller.moveRadius), 40, 1000);
+diff --git a/src/bild/settings/config/controller.h b/src/bild/settings/config/controller.h
+index 44fad52..12973fb 100644
+--- a/src/bild/settings/config/controller.h
++++ b/src/bild/settings/config/controller.h
+@@ -6,6 +6,7 @@ namespace Config
+     struct Controller
+     {
+         bool enabled = true;
++        bool dualStick = false;    // separate walking direction and mouse cursor
+         int deadzone = 24;          // percent of a stick's travel ignored around its center
+         int cursorSpeed = 900;      // cursor speed at full deflection, in 1024x768 pixels per second
+         int moveRadius = 160;       // how far ahead of the hero the left stick walks to, screen pixels
+diff --git a/src/bild/settings/config/display.h b/src/bild/settings/config/display.h
+index ee896c0..4bf4d31 100644
+--- a/src/bild/settings/config/display.h
++++ b/src/bild/settings/config/display.h
+@@ -41,6 +41,7 @@ namespace Config
+         int fpsLimit = 60;            // the game's own in-game frame limit (it uses 60); 0 = off
+         int fpsLimitMenu = 30;        // frame limit in the main menu (no game running); 0 = off
+         int fpsLimitInactive = 20;    // frame limit (menus and game) while none of the game's windows is in the foreground; 0 = off
++        bool showFps = false;         // passive frame rate overlay on the Direct3D 9 backend
+         // Direct3D 9 backend: wait for the display's refresh when presenting, and how many frames the CPU may
+         // queue ahead of the GPU (1 = lowest input latency).
+         bool vsync = true;
+diff --git a/src/bild/settings/config/render.h b/src/bild/settings/config/render.h
+index 2d89b5a..a66b4a9 100644
+--- a/src/bild/settings/config/render.h
++++ b/src/bild/settings/config/render.h
+@@ -80,6 +80,7 @@ namespace Config
+         // edges; Direct3D 9 backend, point sampling elsewhere), 2 bilinear (smoother when zoomed in). The interface
+         // follows [UI] LinearFilter.
+         int textureFilter = 0;
++        unsigned worldTextureScale = 2;
+         // Texture filter value the proxy hands the Direct3D 9 backend for "sharp bilinear" (outside Direct3D 7's range).
+         static constexpr unsigned long sharpFilter = 0x100;
+         // Skeletons not drawn in the last frames are posed every Nth frame instead of every frame (1 = every frame).
+diff --git a/src/bild/ui/ui_canvas.cpp b/src/bild/ui/ui_canvas.cpp
+index 1b3a0cc..5dfb6ce 100644
+--- a/src/bild/ui/ui_canvas.cpp
++++ b/src/bild/ui/ui_canvas.cpp
+@@ -7,6 +7,7 @@
+ #include "engine/sacred_addr.h"
+ #include "ui_state.h"
+ #include "settings/config/debug.h"
++#include "settings/config/controller.h"
+ #include "settings/config/ui.h"
+ #include "log.h"
+ #include "patch.h"
+@@ -24,6 +25,7 @@ namespace
+     using namespace Sacred;
+ 
+     bool g_enabled = false;
++    bool g_dualStickAvailable = false;
+ 
+     // Canvas placement in physical pixels: in game, and in the menus (ScaleMode=InGame: always as large as fits).
+     struct Layout
+@@ -372,6 +374,19 @@ namespace
+         return shadow;
+     }
+ 
++    void* __cdecl walkMouseInstance()
++    {
++        POINT movement;
++        if (!Controller::walkCursor(movement))
++        {
++            return g_enabled ? physicalMouseInstance() : cMouse::instance();
++        }
++        thread_local int shadow[4];
++        shadow[1] = movement.x;
++        shadow[2] = movement.y;
++        return shadow;
++    }
++
+     // UI reads of the cursor: canvas coordinates moved into the calling thread's frame.
+     // Under mod UI they see it far off the screen: no window hovers or shows a tooltip under a mod's panel.
+     int frameX(int canvas) { return cursorHidden() ? kHiddenCursor : static_cast<int>(std::lround(canvas - t_frame.x)); }
+@@ -416,6 +431,7 @@ namespace
+ }
+ 
+ bool UiCanvas::enabled() { return g_enabled; }
++bool UiCanvas::dualStickAvailable() { return g_dualStickAvailable; }
+ 
+ bool UiCanvas::inGame()
+ {
+@@ -614,6 +630,17 @@ void UiCanvas::resume(int depth)
+ 
+ void UiCanvas::install()
+ {
++    // The step direction and the held-button move order read these two points; world picking and clicks keep
++    // reading the visible cursor. Install these even at the original 1024x768 where the UI canvas stays off.
++    if (Config::controller.enabled && Config::controller.dualStick &&
++        Addr::worldMouseReads[0] && Addr::worldMouseReads[1] &&
++        Patch::verify(Addr::worldMouseReads[0], {0xe8}) && Patch::verify(Addr::worldMouseReads[1], {0xe8}))
++    {
++        const auto hook = reinterpret_cast<void*>(&walkMouseInstance);
++        const bool direction = Patch::redirectCall(Addr::worldMouseReads[0], hook);
++        const bool hold = Patch::redirectCall(Addr::worldMouseReads[1], hook);
++        g_dualStickAvailable = direction && hold;
++    }
+     if (!Resolution::active())
+     {
+         return;
+@@ -645,7 +672,13 @@ void UiCanvas::install()
+     // physical-coordinate versions.
+     for (uintptr_t site : Addr::worldGetXCalls) redirected += Patch::redirectCall(site, reinterpret_cast<void*>(&physicalGetX));
+     for (uintptr_t site : Addr::worldGetYCalls) redirected += Patch::redirectCall(site, reinterpret_cast<void*>(&physicalGetY));
+-    for (uintptr_t site : Addr::worldMouseReads) redirected += Patch::redirectCall(site, reinterpret_cast<void*>(&physicalMouseInstance));
++    for (size_t i = 0; i < std::size(Addr::worldMouseReads); ++i)
++    {
++        if (!g_dualStickAvailable || i >= 2)
++        {
++            redirected += Patch::redirectCall(Addr::worldMouseReads[i], reinterpret_cast<void*>(&physicalMouseInstance));
++        }
++    }
+     redirected += Patch::redirectCall(Addr::worldCursorUiTestCall, reinterpret_cast<void*>(&isCursorOverUiPhysical));
+     LOG("UI canvas: {} world mouse reads redirected", redirected);
+     {
+diff --git a/src/bild/ui/ui_canvas.h b/src/bild/ui/ui_canvas.h
+index 3fb3023..4420c6e 100644
+--- a/src/bild/ui/ui_canvas.h
++++ b/src/bild/ui/ui_canvas.h
+@@ -15,6 +15,7 @@ namespace UiCanvas
+     // Hooks the cursor and the world's mouse reads; call inside a Patch transaction after Resolution::install.
+     void install();
+     bool enabled();
++    bool dualStickAvailable();
+     // The UI manager is in game (not in the menus or leaving them).
+     bool inGame();
+ 
+diff --git a/src/bild/ui/ui_state.cpp b/src/bild/ui/ui_state.cpp
+index d539833..329e292 100644
+--- a/src/bild/ui/ui_state.cpp
++++ b/src/bild/ui/ui_state.cpp
+@@ -110,12 +110,17 @@ bool UiState::shown(Window w)
+     return alone == Window::count || alone == w;
+ }
+ 
++bool UiState::cursorWindow(Window w)
++{
++    return !isHud(w) && shown(w);
++}
++
+ bool UiState::cursorWindowShown()
+ {
+     for (int i = 0; i < static_cast<int>(Window::count); ++i)
+     {
+         const auto w = static_cast<W>(i);
+-        if (!isHud(w) && shown(w))
++        if (cursorWindow(w))
+         {
+             return true;
+         }
+diff --git a/src/bild/ui/ui_state.h b/src/bild/ui/ui_state.h
+index a2f896e..d9e0263 100644
+--- a/src/bild/ui/ui_state.h
++++ b/src/bild/ui/ui_state.h
+@@ -35,6 +35,7 @@ namespace UiState
+     // menu is drawn over everything, in cinematic mode too. False outside a game.
+     bool shown(Window w);
+     // A shown window that takes the mouse: none of the HUD's (taskbar, minimap, overview map, chat, portraits).
++    bool cursorWindow(Window w);
+     bool cursorWindowShown();
+ 
+     // The menu screen menus[index] if it is visible in the menus.

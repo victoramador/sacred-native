@@ -1,0 +1,161 @@
+key	en	es	fr	de	it
+display	Display	Pantalla	Affichage	Anzeige	Schermo
+sound	Sound	Sonido	Son	Ton	Audio
+online	Online	Online	En ligne	Online	Online
+controls	Controls	Controles	Commandes	Steuerung	Comandi
+game	Gameplay	Juego	Jeu	Spiel	Gioco
+language	Language	Idioma	Langue	Sprache	Lingua
+installation	Game installation	Instalación del juego	Installation du jeu	Spielinstallation	Installazione del gioco
+choose	Choose folder…	Elegir carpeta…	Choisir le dossier…	Ordner auswählen…	Scegli cartella…
+choose_hint	Choose your Sacred Gold 2.28 (GOG) installation folder.	Elige la carpeta donde tienes instalado Sacred Gold 2.28 (GOG).	Choisissez le dossier d’installation de Sacred Gold 2.28 (GOG).	Wähle den Installationsordner von Sacred Gold 2.28 (GOG) aus.	Scegli la cartella di installazione di Sacred Gold 2.28 (GOG).
+no_installation	No game folder selected	Carpeta del juego sin seleccionar	Aucun dossier de jeu sélectionné	Kein Spielordner ausgewählt	Nessuna cartella di gioco selezionata
+invalid_installation	This folder does not contain a complete Sacred Gold 2.28 (GOG) installation.	Esta carpeta no contiene una instalación completa de Sacred Gold 2.28 (GOG).	Ce dossier ne contient pas une installation complète de Sacred Gold 2.28 (GOG).	Dieser Ordner enthält keine vollständige Installation von Sacred Gold 2.28 (GOG).	Questa cartella non contiene un’installazione completa di Sacred Gold 2.28 (GOG).
+play	Play	Jugar	Jouer	Spielen	Gioca
+save	Save	Guardar	Enregistrer	Speichern	Salva
+ready	Ready to play	Listo para jugar	Prêt à jouer	Spielbereit	Pronto per giocare
+saved	Settings saved.	Ajustes guardados.	Paramètres enregistrés.	Einstellungen gespeichert.	Impostazioni salvate.
+started	Sacred Gold is opening…	Abriendo Sacred Gold…	Ouverture de Sacred Gold…	Sacred Gold wird geöffnet…	Apertura di Sacred Gold…
+game_open	Sacred Gold is open.	Sacred Gold está abierto.	Sacred Gold est ouvert.	Sacred Gold ist geöffnet.	Sacred Gold è aperto.
+game_slow_start	Sacred Gold is still starting. The launcher remains available.	Sacred Gold todavía se está iniciando. El lanzador sigue disponible.	Sacred Gold démarre encore. Le lanceur reste disponible.	Sacred Gold startet noch. Der Launcher bleibt verfügbar.	Sacred Gold si sta ancora avviando. Il launcher resta disponibile.
+game_unresponsive	Windows reports that Sacred Gold is not responding. The launcher remains available.	Windows indica que Sacred Gold no responde. El lanzador sigue disponible.	Windows indique que Sacred Gold ne répond pas. Le lanceur reste disponible.	Laut Windows reagiert Sacred Gold nicht. Der Launcher bleibt verfügbar.	Windows segnala che Sacred Gold non risponde. Il launcher resta disponibile.
+saving	Saving settings…	Guardando ajustes…	Enregistrement des paramètres…	Einstellungen werden gespeichert…	Salvataggio delle impostazioni…
+game_closed	Sacred Gold has closed.	Sacred Gold se ha cerrado.	Sacred Gold est fermé.	Sacred Gold wurde beendet.	Sacred Gold è stato chiuso.
+game_exit_error	Sacred Gold closed with exit code 0x{0:X8}.	Sacred Gold se cerró con el código 0x{0:X8}.	Sacred Gold s’est fermé avec le code de sortie 0x{0:X8}.	Sacred Gold wurde mit dem Exitcode 0x{0:X8} beendet.	Sacred Gold si è chiuso con il codice di uscita 0x{0:X8}.
+rollback_failed	Could not save the game settings or restore Settings.cfg. See launcher-session.log.	No se pudieron guardar los ajustes del juego ni restaurar Settings.cfg. Consulta launcher-session.log.	Impossible d’enregistrer les paramètres du jeu ou de restaurer Settings.cfg. Consultez launcher-session.log.	Die Spieleinstellungen konnten weder gespeichert noch aus Settings.cfg wiederhergestellt werden. Siehe launcher-session.log.	Impossibile salvare le impostazioni del gioco o ripristinare Settings.cfg. Consulta launcher-session.log.
+error	Could not apply the changes. {0}	No se pudieron aplicar los cambios. {0}	Impossible d’appliquer les modifications. {0}	Die Änderungen konnten nicht angewendet werden. {0}	Impossibile applicare le modifiche. {0}
+game_running	Close Sacred Gold before applying new settings.	Cierra Sacred Gold antes de aplicar ajustes nuevos.	Fermez Sacred Gold avant d’appliquer de nouveaux réglages.	Beende Sacred Gold, bevor du neue Einstellungen anwendest.	Chiudi Sacred Gold prima di applicare nuove impostazioni.
+display_mode	Display mode	Modo de pantalla	Mode d’affichage	Anzeigemodus	Modalità di visualizzazione
+windowed	Windowed	Ventana	Fenêtré	Fenster	Finestra
+fullscreen	Fullscreen	Pantalla completa	Plein écran	Vollbild	Schermo intero
+stretched	Fullscreen · stretched	Pantalla completa · estirada	Plein écran · étiré	Vollbild · gestreckt	Schermo intero · esteso
+resolution	Resolution	Resolución	Résolution	Auflösung	Risoluzione
+desktop_resolution	Desktop resolution	Resolución del escritorio	Résolution du bureau	Desktopauflösung	Risoluzione del desktop
+uiscale	Game interface scale	Tamaño de la interfaz del juego	Échelle de l’interface du jeu	Größe der Spieloberfläche	Scala dell’interfaccia di gioco
+fit_ui	Automatic · fit to display	Automático · ajustado a pantalla	Automatique · adapté à l’écran	Automatisch · an den Bildschirm angepasst	Automatico · adatta allo schermo
+original_ui	Original · native pixels	Original · píxeles nativos	Original · pixels natifs	Original · native Pixel	Originale · pixel nativi
+uiscalemode	Apply scaling to	Aplicar el tamaño a	Appliquer l’échelle à	Skalierung anwenden auf	Applica la scala a
+ingame_ui	In-game interface	Interfaz durante la partida	Interface en jeu	Oberfläche im Spiel	Interfaccia in gioco
+all_ui	In-game interface and menus	Interfaz y menús	Interface et menus	Oberfläche und Menüs	Interfaccia e menu
+wrapper_notice	The original game uses 1024 × 768 here. Extra resolutions and frame limits are available when the selected installation includes SacredBild.	Aquí el juego original usa 1024 × 768. Las resoluciones adicionales y los límites de FPS están disponibles si la instalación elegida incluye SacredBild.	Le jeu d’origine utilise ici 1024 × 768. Les résolutions et limites d’images supplémentaires sont disponibles si l’installation choisie inclut SacredBild.	Das Originalspiel verwendet hier 1024 × 768. Weitere Auflösungen und FPS-Limits sind verfügbar, wenn die gewählte Installation SacredBild enthält.	Qui il gioco originale usa 1024 × 768. Le risoluzioni e i limiti FPS aggiuntivi sono disponibili se l’installazione selezionata include SacredBild.
+graphics_detail	Graphics detail	Detalle gráfico	Détail graphique	Grafikdetails	Dettaglio grafico
+low	Low	Bajo	Faible	Niedrig	Basso
+medium	Medium	Medio	Moyen	Mittel	Medio
+high	High	Alto	Élevé	Hoch	Alto
+fps	Game frame limit	Límite de FPS en partida	Limite d’images en jeu	FPS-Limit im Spiel	Limite FPS in gioco
+menufps	Menu frame limit	Límite de FPS en menús	Limite d’images des menus	FPS-Limit im Menü	Limite FPS nei menu
+backgroundfps	Background frame limit	Límite de FPS en segundo plano	Limite d’images en arrière-plan	FPS-Limit im Hintergrund	Limite FPS in secondo piano
+unlimited	Unlimited	Sin límite	Illimité	Unbegrenzt	Senza limite
+vsync	Vertical sync	Sincronización vertical	Synchronisation verticale	Vertikale Synchronisation	Sincronizzazione verticale
+sound_enabled	Enable game audio	Activar audio del juego	Activer l’audio du jeu	Spielton aktivieren	Attiva l’audio del gioco
+music	Music	Música	Musique	Musik	Musica
+effects	Sound effects	Efectos de sonido	Effets sonores	Soundeffekte	Effetti sonori
+speech	Dialogue volume	Volumen de diálogos	Volume des dialogues	Dialoglautstärke	Volume dei dialoghi
+server	Private server address	Dirección del servidor privado	Adresse du serveur privé	Adresse des privaten Servers	Indirizzo del server privato
+port	Private server port	Puerto del servidor privado	Port du serveur privé	Port des privaten Servers	Porta del server privato
+difficulty	Difficulty	Dificultad	Difficulté	Schwierigkeitsgrad	Difficoltà
+bronze	Bronze	Bronce	Bronze	Bronze	Bronzo
+silver	Silver	Plata	Argent	Silber	Argento
+gold	Gold	Oro	Or	Gold	Oro
+platinum	Platinum	Platino	Platine	Platin	Platino
+niobium	Niobium	Niobio	Niobium	Niob	Niobio
+join	Join by address	Unirse por dirección	Rejoindre par adresse	Per Adresse beitreten	Unisciti tramite indirizzo
+resolving	Looking up the server address…	Buscando la dirección del servidor…	Recherche de l’adresse du serveur…	Serveradresse wird gesucht…	Ricerca dell’indirizzo del server…
+private_name	Sacred Gold · Private game	Sacred Gold · Partida privada	Sacred Gold · Partie privée	Sacred Gold · Private Partie	Sacred Gold · Partita privata
+private_ready	Open Multiplayer → Local Network in Sacred Gold and select the private game.	Abre Multiplayer → Local Network en Sacred Gold y selecciona la partida privada.	Ouvrez Multiplayer → Local Network dans Sacred Gold et choisissez la partie privée.	Öffne in Sacred Gold Multiplayer → Local Network und wähle die private Partie.	Apri Multiplayer → Local Network in Sacred Gold e seleziona la partita privata.
+copy	Copy address	Copiar dirección	Copier l’adresse	Adresse kopieren	Copia indirizzo
+copied	Address copied.	Dirección copiada.	Adresse copiée.	Adresse kopiert.	Indirizzo copiato.
+invalid_endpoint	Enter a server name or an IPv4 address and a port from 1 to 65535.	Introduce un nombre de servidor o una dirección IPv4 y un puerto entre 1 y 65535.	Saisissez un nom de serveur ou une adresse IPv4 et un port de 1 à 65535.	Gib einen Servernamen oder eine IPv4-Adresse und einen Port von 1 bis 65535 ein.	Inserisci un nome del server o un indirizzo IPv4 e una porta da 1 a 65535.
+online_hint	Keep the launcher open until the private game appears in the LAN list.	Deja este lanzador abierto hasta que aparezca la partida privada en la lista LAN.	Laissez le lanceur ouvert jusqu’à ce que la partie privée apparaisse dans la liste LAN.	Lass den Launcher geöffnet, bis die private Partie in der LAN-Liste erscheint.	Lascia aperto il launcher fino a quando la partita privata compare nell’elenco LAN.
+voice	Open proximity voice	Abrir chat de proximidad	Ouvrir le chat de proximité	Nähe-Sprachchat öffnen	Apri chat di prossimità
+voice_hint	Hold F10 to talk in push-to-talk mode.	En el modo pulsar para hablar, mantén F10.	En mode push-to-talk, maintenez F10.	Halte im Push-to-Talk-Modus F10 gedrückt.	In modalità premi per parlare, tieni premuto F10.
+voice_mode	Proximity voice mode	Modo de voz de proximidad	Mode vocal de proximité	Nähe-Sprachmodus	Modalità voce di prossimità
+voice_off	Off	Desactivado	Désactivé	Aus	Disattivato
+voice_ptt	Push to talk (F10)	Pulsar para hablar (F10)	Appuyer pour parler (F10)	Push-to-Talk (F10)	Premi per parlare (F10)
+voice_always	Open microphone	Micrófono siempre activo	Micro toujours actif	Mikrofon immer aktiv	Microfono sempre attivo
+mic_gain	Microphone gain	Ganancia del micrófono	Gain du microphone	Mikrofonverstärkung	Guadagno microfono
+voice_receive	Voice chat volume	Volumen del chat de voz	Volume du chat vocal	Sprachchat-Lautstärke	Volume chat vocale
+game_volume	Game volume	Volumen del juego	Volume du jeu	Spiellautstärke	Volume di gioco
+gamepad_enable	Enable Xbox / PlayStation controller	Activar mando Xbox / PlayStation	Activer la manette Xbox / PlayStation	Xbox- / PlayStation-Controller aktivieren	Attiva il controller Xbox / PlayStation
+dualstick	Move and click with the sticks	Moverse y hacer clic con los sticks	Déplacement et clic aux sticks	Mit den Sticks bewegen und klicken	Movimento e clic con le levette
+controller_sticks	Left stick moves the character. Right stick moves the pointer. Press the right stick for a left click.	El stick izquierdo mueve al personaje. El derecho mueve el cursor. Pulsa el stick derecho para hacer clic izquierdo.	Le stick gauche déplace le personnage. Le droit déplace le pointeur. Appuyez sur le stick droit pour un clic gauche.	Der linke Stick bewegt die Figur. Der rechte bewegt den Zeiger. Drücke den rechten Stick für einen Linksklick.	La levetta sinistra muove il personaggio. La destra muove il puntatore. Premila per il clic sinistro.
+controller_buttons	A / ✕ also clicks. X / □ right-clicks. Y / △ opens the inventory. Menu / Options pauses.	A / ✕ también hace clic. X / □ hace clic derecho. Y / △ abre el inventario. Menú / Options abre la pausa.	A / ✕ fait aussi un clic. X / □ fait un clic droit. Y / △ ouvre l’inventaire. Menu / Options met en pause.	A / ✕ klickt ebenfalls. X / □ führt einen Rechtsklick aus. Y / △ öffnet das Inventar. Menü / Options pausiert.	A / ✕ esegue anche un clic. X / □ fa clic destro. Y / △ apre l’inventario. Menu / Options mette in pausa.
+controller_dpad	The D-pad navigates menus. LB / L1 and RB / R1 switch inventory tabs.	La cruceta navega por los menús. LB / L1 y RB / R1 cambian de pestaña del inventario.	La croix directionnelle parcourt les menus. LB / L1 et RB / R1 changent d’onglet dans l’inventaire.	Das Steuerkreuz navigiert in Menüs. LB / L1 und RB / R1 wechseln den Inventarreiter.	La croce direzionale naviga nei menu. LB / L1 e RB / R1 cambiano scheda dell’inventario.
+pad_deadzone	Controller dead zone	Zona muerta del mando	Zone morte de la manette	Controller-Totzone	Zona morta del controller
+pad_speed	Controller pointer speed	Velocidad del cursor con mando	Vitesse du pointeur à la manette	Zeigergeschwindigkeit des Controllers	Velocità del puntatore con controller
+pad_bindings	Assign controller buttons	Asignar botones del mando	Affecter les boutons de la manette	Controller-Tasten belegen	Assegna i tasti del controller
+pad_sticks	Left stick moves the character. Right stick moves the pointer.	El stick izquierdo mueve al personaje. El derecho mueve el cursor.	Le stick gauche déplace le personnage. Le droit déplace le pointeur.	Der linke Stick bewegt die Figur. Der rechte bewegt den Zeiger.	La levetta sinistra muove il personaggio. La destra muove il puntatore.
+pad_bindings_hint	Default keeps the original action for each screen. Unassigned disables the button. Changes take effect when the game starts.	Predeterminado conserva la acción original de cada pantalla. Sin asignar desactiva el botón. Los cambios se aplican al iniciar el juego.	Par défaut conserve l’action d’origine de chaque écran. Non attribué désactive le bouton. Les changements s’appliquent au lancement du jeu.	Standard behält die ursprüngliche Aktion je Bildschirm bei. Nicht belegt deaktiviert die Taste. Änderungen gelten beim Start des Spiels.	Predefinito mantiene l’azione originale per ogni schermata. Non assegnato disattiva il tasto. Le modifiche si applicano all’avvio del gioco.
+pad_windows_mode	To use these assignments, enable the controller and movement and clicking with the sticks.	Para usar estas asignaciones, activa el mando y la opción de moverse y hacer clic con los sticks.	Activez la manette et le déplacement et clic aux sticks pour utiliser ces affectations.	Aktiviere den Controller und die Option zum Bewegen und Klicken mit den Sticks, um diese Belegungen zu verwenden.	Per usare queste assegnazioni, attiva il controller e il movimento e clic con le levette.
+pad_remap_update	Button assignments require the updated SacredBild add-on.	La asignación de botones requiere el complemento SacredBild actualizado.	L’affectation des boutons nécessite le module SacredBild mis à jour.	Tastenbelegungen benötigen das aktualisierte SacredBild-Add-on.	L’assegnazione dei tasti richiede il componente SacredBild aggiornato.
+pad_reset	Restore defaults	Restablecer botones	Rétablir les boutons par défaut	Standardbelegung wiederherstellen	Ripristina tasti predefiniti
+pad_default	Default	Predeterminado	Par défaut	Standard	Predefinito
+pad_none	Unassigned	Sin asignar	Non attribué	Nicht belegt	Non assegnato
+pad_dpad	D-pad {0}	Cruceta {0}	Croix directionnelle {0}	Steuerkreuz {0}	Croce direzionale {0}
+pad_left_click	Left click	Clic izquierdo	Clic gauche	Linksklick	Clic sinistro
+pad_right_click	Right click	Clic derecho	Clic droit	Rechtsklick	Clic destro
+pad_heal	Healing potion	Poción curativa	Potion de soin	Heiltrank	Pozione curativa
+pad_concentration	Concentration potion	Poción de concentración	Potion de concentration	Konzentrationstrank	Pozione di concentrazione
+pad_antidote	Antidote	Antídoto	Antidote	Gegengift	Antidoto
+pad_hirelings	Potion for companions	Poción para acompañantes	Potion pour les compagnons	Trank für Begleiter	Pozione per i compagni
+pad_overview	Overview map (Tab)	Mapa general (Tab)	Carte d’ensemble (Tab)	Übersichtskarte (Tab)	Mappa panoramica (Tab)
+pad_world_map	World map (M)	Mapa del mundo (M)	Carte du monde (M)	Weltkarte (M)	Mappa del mondo (M)
+pad_inventory	Inventory	Inventario	Inventaire	Inventar	Inventario
+pad_collect	Quick pickup	Recogida rápida	Ramassage rapide	Schnell aufheben	Raccolta rapida
+pad_back	Back / cancel	Volver / cancelar	Retour / annuler	Zurück / abbrechen	Indietro / annulla
+pad_pause	Pause / menu	Pausa / menú	Pause / menu	Pause / Menü	Pausa / menu
+pad_still	Stand still while held	Mantenerse en el sitio al pulsar	Rester sur place pendant l’appui	Beim Halten stehen bleiben	Resta fermo mentre tieni premuto
+pad_show_items	Show item names while held	Mostrar nombres de objetos al pulsar	Afficher les noms d’objets pendant l’appui	Beim Halten Objektnamen anzeigen	Mostra i nomi degli oggetti mentre tieni premuto
+pad_nav_up	Navigate up	Navegar arriba	Naviguer vers le haut	Nach oben navigieren	Naviga verso l’alto
+pad_nav_down	Navigate down	Navegar abajo	Naviguer vers le bas	Nach unten navigieren	Naviga verso il basso
+pad_nav_left	Navigate left	Navegar a la izquierda	Naviguer à gauche	Nach links navigieren	Naviga a sinistra
+pad_nav_right	Navigate right	Navegar a la derecha	Naviguer à droite	Nach rechts navigieren	Naviga a destra
+pad_previous_tab	Previous tab	Pestaña anterior	Onglet précédent	Vorheriger Reiter	Scheda precedente
+pad_next_tab	Next tab	Pestaña siguiente	Onglet suivant	Nächster Reiter	Scheda successiva
+pad_left_window	Focus left panel	Enfocar panel izquierdo	Sélectionner le panneau de gauche	Linken Bereich auswählen	Seleziona pannello sinistro
+pad_right_window	Focus right panel	Enfocar panel derecho	Sélectionner le panneau de droite	Rechten Bereich auswählen	Seleziona pannello destro
+pad_weapon	Select weapon {0}	Seleccionar arma {0}	Choisir l’arme {0}	Waffe {0} wählen	Seleziona arma {0}
+pad_art	Select combat art {0}	Seleccionar habilidad {0}	Choisir l’art du combat {0}	Kampfkunst {0} wählen	Seleziona arte di combattimento {0}
+pickup_filter	Quick pickup filter	Filtro de recogida rápida	Filtre de ramassage rapide	Filter für schnelles Aufheben	Filtro raccolta rapida
+loot_gold	Gold only	Solo oro	Or uniquement	Nur Gold	Solo oro
+loot_unique	Gold and unique items	Oro y objetos únicos	Or et objets uniques	Gold und einzigartige Gegenstände	Oro e oggetti unici
+loot_all	All items	Todos los objetos	Tous les objets	Alle Gegenstände	Tutti gli oggetti
+texture_filter	Texture filtering	Filtrado de texturas	Filtrage des textures	Texturfilter	Filtro texture
+world_texture_pack	HD world textures	Texturas HD del mundo	Textures HD du monde	HD-Welttexturen	Texture HD del mondo
+world_texture_original	Original	Originales	Originales	Original	Originali
+texture_point	Nearest neighbor	Píxel nítido	Plus proche voisin	Nächster Nachbar	Vicino più prossimo
+texture_sharp	Sharpened	Realzado	Renforcé	Geschärft	Nitido
+texture_bilinear	Bilinear	Bilineal	Bilinéaire	Bilinear	Bilineare
+show_fps	Show frame rate	Mostrar FPS	Afficher les FPS	Bildrate anzeigen	Mostra FPS
+vpn_off	Tailscale is not connected on this PC.	Tailscale no está conectado en este PC.	Tailscale n’est pas connecté sur ce PC.	Tailscale ist auf diesem PC nicht verbunden.	Tailscale non è connesso su questo PC.
+vpn_address	Tailscale address of this PC · {0}	Dirección Tailscale de este PC · {0}	Adresse Tailscale de ce PC · {0}	Tailscale-Adresse dieses PCs · {0}	Indirizzo Tailscale di questo PC · {0}
+voice_missing	The proximity voice companion is unavailable next to this launcher.	El chat de proximidad no está disponible junto a este lanzador.	L’application de chat de proximité est absente à côté de ce lanceur.	Die Nähe-Sprachchat-App fehlt neben diesem Launcher.	L’app di chat di prossimità non è presente accanto a questo launcher.
+track	Mouse follows enemies	El ratón sigue a los enemigos	La souris suit les ennemis	Maus folgt Gegnern	Il mouse segue i nemici
+potions	Show potion slots	Mostrar ranuras de pociones	Afficher les emplacements de potions	Trankplätze anzeigen	Mostra gli slot delle pozioni
+zoomwheel	Zoom with the mouse wheel	Zoom con la rueda del ratón	Zoom avec la molette	Mit dem Mausrad zoomen	Zoom con la rotellina del mouse
+autosave	Autosave	Guardado automático	Sauvegarde automatique	Automatisch speichern	Salvataggio automatico
+shake	Screen shake	Sacudidas de pantalla	Secousses de l’écran	Bildschirmerschütterungen	Scuotimento dello schermo
+showmovie	Show game movies	Mostrar vídeos del juego	Afficher les cinématiques	Spielvideos anzeigen	Mostra i filmati di gioco
+language_label	Launcher language	Idioma del lanzador	Langue du lanceur	Sprache des Launchers	Lingua del launcher
+automatic	Automatic · Windows	Automático · Windows	Automatique · Windows	Automatisch · Windows	Automatico · Windows
+language_hint	Automatic uses the Windows display language when available and English otherwise. These settings change the launcher language.	El modo automático usa el idioma de pantalla de Windows si está disponible y el inglés en los demás casos. Este ajuste cambia el idioma del lanzador.	Le mode automatique utilise la langue d’affichage de Windows si elle est disponible. L’anglais est la langue de secours. Ce réglage change la langue du lanceur.	Automatisch verwendet die Windows-Anzeigesprache, wenn sie verfügbar ist, sonst Englisch. Diese Einstellung ändert die Sprache des Launchers.	La modalità automatica usa la lingua di visualizzazione di Windows, quando disponibile, e l’inglese negli altri casi. Questa impostazione cambia la lingua del launcher.
+online_guide	Quick guide	Guía rápida	Guide rapide	Kurzanleitung	Guida rapida
+online_guide_local_title	Same network	Misma red local	Même réseau local	Gleiches lokales Netzwerk	Stessa rete locale
+online_guide_remote_title	Another network or mobile data	Otra red o datos móviles	Autre réseau ou données mobiles	Anderes Netz oder mobile Daten	Altra rete o dati mobili
+online_guide_troubleshoot_title	Connection problems	Problemas de conexión	Problèmes de connexion	Verbindungsprobleme	Problemi di connessione
+online_guide_local	Connect both devices to the same local network. An Android host selects Host a game. To host on PC, use Multiplayer → Local Network in Sacred. To join by address, use the host’s local IPv4 and TCP port (2006 for Android), then open the LAN game in Sacred.	Conecta ambos dispositivos a la misma red local. El anfitrión en Android toca Crear partida. Para hospedar en PC, entra en Multiplayer → Local Network en Sacred. Para unirte por dirección, usa la IPv4 local del anfitrión y su puerto TCP (2006 si hospeda Android), y abre la partida LAN.	Reliez les deux appareils au même réseau local. Sur Android, l’hôte choisit Héberger une partie. Sur PC, créez la partie dans Multiplayer → Local Network dans Sacred. Pour rejoindre par adresse, utilisez l’IPv4 locale de l’hôte et son port TCP (2006 sur Android), puis rejoignez la partie LAN.	Verbinde beide Geräte mit demselben lokalen Netzwerk. Unter Android wählt der Host Partie hosten. Am PC erstellst du die Partie in Sacred unter Multiplayer → Local Network. Zum Beitreten per Adresse nutze die lokale IPv4-Adresse und den TCP-Port des Hosts (2006 für Android) und öffne die LAN-Partie.	Collega entrambi i dispositivi alla stessa rete locale. Su Android chi ospita sceglie Ospita partita. Su PC crea la partita in Multiplayer → Local Network in Sacred. Per unirti tramite indirizzo, usa l’IPv4 locale dell’host e la porta TCP (2006 su Android), poi apri la partita LAN.
+online_guide_remote	For a private game across networks, host on Android and connect both devices to Tailscale. Join using the host’s Tailscale IPv4. To use the session’s voice code, open the proximity chat app from Sound.	Para jugar desde redes distintas, crea la partida en Android y conecta ambos dispositivos a Tailscale. Únete con la IPv4 de Tailscale del anfitrión. Para usar el código de voz, abre el chat de proximidad desde Sonido.	Pour jouer depuis des réseaux différents, hébergez la partie sur Android et connectez les deux appareils à Tailscale. Rejoignez avec l’IPv4 Tailscale de l’hôte. Pour utiliser le code vocal, ouvrez le chat de proximité depuis Son.	Hoste die Partie für verschiedene Netze unter Android und verbinde beide Geräte mit Tailscale. Nutze zum Beitreten die Tailscale-IPv4-Adresse des Hosts. Den Sprachchat-Code gibst du in der Sprachchat-App ein, die du unter Ton öffnest.	Per giocare da reti diverse, ospita la partita su Android e collega entrambi i dispositivi a Tailscale. Usa l’IPv4 Tailscale dell’host per unirti. Per usare il codice vocale, apri la chat di prossimità da Audio.
+online_guide_troubleshoot	Check that the game is still open and that the address, TCP port and difficulty match. If only voice fails, check Tailscale and the code, and ask the host to keep Sacred in the foreground.	Comprueba que la partida sigue abierta y que coinciden la dirección, el puerto TCP y la dificultad. Si solo falla la voz, revisa Tailscale y el código, y pide al anfitrión que mantenga Sacred en primer plano.	Vérifiez que la partie est toujours ouverte et que l’adresse, le port TCP et la difficulté correspondent. Si seul le chat vocal échoue, vérifiez Tailscale et le code, puis demandez à l’hôte de garder Sacred au premier plan.	Prüfe, ob die Partie noch offen ist und Adresse, TCP-Port sowie Schwierigkeitsgrad stimmen. Falls nur der Sprachchat ausfällt, prüfe Tailscale und den Code. Der Host sollte Sacred im Vordergrund lassen.	Verifica che la partita sia ancora aperta e che indirizzo, porta TCP e difficoltà coincidano. Se il problema riguarda solo la voce, controlla Tailscale e il codice e chiedi all’host di mantenere Sacred in primo piano.
+drive_title	Google Drive	Google Drive	Google Drive	Google Drive	Google Drive
+drive_note	Sync campaign saves and exported heroes between devices with the same Google account.	Sincroniza partidas de campaña y héroes exportados con la misma cuenta de Google.	Synchronisez vos sauvegardes de campagne et vos héros exportés avec le même compte Google.	Synchronisiere Kampagnenspielstände und exportierte Helden mit demselben Google-Konto.	Sincronizza i salvataggi della campagna e gli eroi esportati con lo stesso account Google.
+drive_linked	Google Drive is connected.	Google Drive está conectado.	Google Drive est connecté.	Google Drive ist verbunden.	Google Drive è collegato.
+drive_unlinked	Google Drive is disconnected.	Google Drive está desconectado.	Google Drive est déconnecté.	Google Drive ist getrennt.	Google Drive è scollegato.
+drive_working	Connecting to Google Drive…	Conectando con Google Drive…	Connexion à Google Drive…	Verbindung mit Google Drive…	Connessione a Google Drive…
+drive_connect	Connect Google Drive	Conectar Google Drive	Connecter Google Drive	Google Drive verbinden	Collega Google Drive
+drive_disconnect	Disconnect Google Drive	Desconectar Google Drive	Déconnecter Google Drive	Google Drive trennen	Scollega Google Drive
+drive_sync	Sync now	Sincronizar ahora	Synchroniser maintenant	Jetzt synchronisieren	Sincronizza ora
+drive_result	Sync complete. Uploaded {0}, downloaded {1}.	Sincronización completada. Subidas {0}, descargadas {1}.	Synchronisation terminée. Envois {0}, téléchargements {1}.	Synchronisierung abgeschlossen. Hochgeladen {0}, heruntergeladen {1}.	Sincronizzazione completata. Caricati {0}, scaricati {1}.
+drive_conflict	Uploaded {0}, downloaded {1}. Both versions were kept for {2} conflicting slots.	Subidas {0}, descargadas {1}. Se conservaron ambas versiones en {2} ranuras con conflicto.	Envois {0}, téléchargements {1}. Les deux versions sont conservées pour {2} emplacements en conflit.	Hochgeladen {0}, heruntergeladen {1}. Beide Versionen wurden bei {2} Konflikten behalten.	Caricati {0}, scaricati {1}. Entrambe le versioni sono state conservate in {2} slot con conflitti.
+drive_cancelled	Google authorization was cancelled.	Se canceló la autorización de Google.	Autorisation Google annulée.	Google-Autorisierung abgebrochen.	Autorizzazione Google annullata.
+drive_error	Google Drive could not sync. Check the connection and permissions. You can keep playing locally.	Google Drive no pudo sincronizar. Comprueba la conexión y los permisos. Puedes seguir jugando en local.	Google Drive ne peut pas synchroniser. Vérifiez la connexion et les autorisations. Le jeu reste disponible en local.	Google Drive konnte nicht synchronisieren. Prüfe Verbindung und Berechtigungen. Du kannst lokal weiterspielen.	Google Drive non ha potuto sincronizzare. Controlla la connessione e le autorizzazioni. Puoi continuare a giocare in locale.
+drive_account_changed	Choose the linked Google account, or disconnect and link it again.	Elige la cuenta de Google vinculada o desconéctala y vuelve a vincularla.	Choisissez le compte Google lié ou déconnectez et reconnectez le compte.	Wähle das verknüpfte Google-Konto oder stelle die Verknüpfung erneut her.	Scegli l’account Google associato oppure scollegalo e collegalo di nuovo.
+drive_export	Open save backups	Abrir copias protegidas	Ouvrir les sauvegardes protégées	Sicherungskopien öffnen	Apri le copie protette
