@@ -2,9 +2,9 @@
 
 # Sacred Native para Android y Windows
 
-Lanzadores para usar tu copia original de **Sacred Gold 2.28** en Windows y desarrollar el port para Android ARM64. El proyecto incorpora un lanzador, ajustes de pantalla y control, partidas en red local o privada, chat de proximidad y sincronización opcional de guardados.
+Lanzadores para usar tu copia original de **Sacred Gold 2.28** en Windows y Android ARM64. El proyecto incorpora un lanzador, ajustes de pantalla y control, partidas en red local o privada, chat de proximidad y sincronización opcional de guardados.
 
-[Descargar para Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Instalación](#instalación) · [Multijugador](#multijugador) · [Chat de proximidad](#chat-de-proximidad) · [Google Drive](#guardados-en-google-drive) · [Pantalla y controles](#pantalla-texturas-y-controles) · [Código y compilación](#código-y-compilación)
+[Descargar para Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Descargar para Android](https://github.com/victoramador/sacred-native/releases/download/v0.15-android/SacredNative-Android-arm64.apk) · [Instalación](#instalación) · [Multijugador](#multijugador) · [Chat de proximidad](#chat-de-proximidad) · [Google Drive](#guardados-en-google-drive) · [Pantalla y controles](#pantalla-texturas-y-controles) · [Código y compilación](#código-y-compilación)
 
 ## Instalación
 
@@ -23,7 +23,13 @@ El lanzador acepta el ejecutable verificado y archivos originales con los metada
 
 ### Android
 
-La descarga pública de Android está pendiente de completar y verificar la preparación de los archivos originales directamente en el móvil. La [guía de desarrollo de Android](docs/compilar-android.md) describe la versión de fuentes disponible actualmente.
+1. [Descarga e instala el APK firmado](https://github.com/victoramador/sacred-native/releases/download/v0.15-android/SacredNative-Android-arm64.apk). Necesitas un móvil ARM64 con Android 8 o posterior y OpenGL ES 3.2.
+2. Abre Sacred Native y pulsa **Elegir datos del juego**. Selecciona la carpeta de tu copia original en el teléfono. También puedes seleccionar un ZIP con los archivos del juego en su raíz.
+3. Deja abierta la aplicación mientras prepara el juego. La primera preparación puede durar más de media hora, según el teléfono. Cuando aparezca **Jugar**, el módulo estará listo. Los siguientes inicios reutilizan la preparación guardada.
+
+Todo el proceso se ejecuta en Android. Los archivos originales y los módulos se quedan en el dispositivo. Para alojar una partida, selecciona también el `GameServer.exe` compatible si falta en la carpeta.
+
+**Compatibilidad.** Esta versión usa los ejecutables de la edición inglesa de Sacred Gold 2.28 que coinciden con la receta del motor. Se ha comprobado con los archivos de referencia de GOG. Se elige una carpeta local y el APK no exige instalar GOG Galaxy ni tener sesión en una tienda. Los ejecutables de otras ediciones, incluida la copia con versión interna 2.0.2.58, necesitan su propia adaptación.
 
 ## Multijugador
 
