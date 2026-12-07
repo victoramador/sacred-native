@@ -1,50 +1,41 @@
-# Sacred Native — iOS port (work in progress)
+# Sacred Native — iOS
 
-This tree documents a reproducible path to an Xcode build. There is no App Store release from this branch, and nothing here runs the game yet.
+This branch builds **Sacred Native.app**, the same game runtime used on Android, as an iOS app. The iOS Simulator on a Mac launches it. A Windows PC cannot run that simulator.
 
-## Prerequisites
+The retail game is not in this repository. On first launch the app opens a fullscreen window and waits. It starts Sacred when both of these files are in the app container:
 
-- macOS with Xcode 15+ and Command Line Tools
-- CMake 3.22+
+- `Documents/game/Sacred.exe` (your own Sacred Gold installation, plus the DLLs the runtime maps from that folder)
+- `Documents/game-modules/libsacred_game.dylib` (the game module compiled for this iOS runtime)
 
-## Source layout
-
-| Piece | Reference in repo |
-|-------|-------------------|
-| Portable game runtime | `android/CMakeLists.txt`, `android/runtime/` |
-| Platform hooks | `android/platform/` (to be split into `ios/platform/`) |
-| Game module entry | `android/runtime/modules/game_module.cpp` |
-
-## Reproducible local build (simulator)
-
-The only target is `sacred-ios`, a static library built from `ios/stub.cpp`. CMake generates the Xcode project; there is no checked-in `.xcodeproj` and no app or scheme to run yet.
+## Build on macOS
 
 ```bash
-git clone https://github.com/victoramador/sacred-native.git
-cd sacred-native
-git checkout ios/bootstrap-xcode
-
+# SDL2 2.32.10 and FreeType 2.13.3 extracted next to each other.
 cmake -S ios -B build/ios-sim -G Xcode \
   -DCMAKE_SYSTEM_NAME=iOS \
   -DCMAKE_OSX_SYSROOT=iphonesimulator \
-  -DCMAKE_OSX_ARCHITECTURES=arm64
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DSACRED_DEPS_DIR="$PWD/deps"
 
-cmake --build build/ios-sim --config Debug --target sacred-ios
-find build/ios-sim -name libsacred-ios.a -exec lipo -info {} \;
-open build/ios-sim/sacred_ios_bootstrap.xcodeproj
+cmake --build build/ios-sim --config Debug --target sacred-native
 ```
 
-`lipo` should report `arm64`. In Xcode the generated project contains the `sacred-ios` library target only; building it is the current success criterion. Running on a simulator needs an app target, which comes with the runtime port.
+Launch the produced `SacredNative.app` on an iPhone simulator:
 
-## CI (GitHub Actions)
+```bash
+xcrun simctl boot "<device-uuid>"
+xcrun simctl install "<device-uuid>" build/ios-sim/Debug-iphonesimulator/SacredNative.app
+xcrun simctl launch "<device-uuid>" dev.sacredgold.ios
+```
 
-The workflow `.github/workflows/ios-simulator.yml` runs the same configure and build commands on `macos-14`, then checks the library architecture. It runs on pushes to `ios/bootstrap-xcode`, on pull requests that touch `ios/`, and on demand, so Windows/Linux developers can verify compilation without a local Mac.
+Copy a game folder into the simulator container with `xcrun simctl get_app_container booted dev.sacredgold.ios data`.
 
-## Legal and store constraints
+iOS OpenGL ES is 3.0. The renderer uses that profile there: bone rows are a float texture, and base-vertex draws use the extension when the simulator exposes it. Android keeps OpenGL ES 3.2.
 
-- Players must supply their own Sacred Gold / Underworld installation assets; the app does not ship original game data.
-- App Store / guideline 2.5.2 (executing downloaded code) requires a product review strategy before submission; do not enable billing or production signing without explicit approval.
+## CI
 
-## Status
+`.github/workflows/ios-simulator.yml` configures this app on `macos-14`, builds it, installs it on an available iPhone simulator, launches `dev.sacredgold.ios`, and uploads a screenshot. Without a private game folder the screenshot is the waiting window, not a campaign.
 
-Bootstrap only: CMake stub, documentation, and CI build check. Runtime porting follows the Android `HostService` model.
+## Legal
+
+Players supply their own Sacred Gold files. Do not commit those files or a generated game module.

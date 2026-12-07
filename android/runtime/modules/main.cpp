@@ -42,6 +42,13 @@
 #include "../../platform/font_match.h"
 #include "../../platform/host_thread.h"
 #include "../../platform/renderer.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if TARGET_OS_IPHONE
+#include <SDL.h>
+#include <SDL_main.h>
+#endif
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -403,6 +410,31 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
     }
 
+#if TARGET_OS_IPHONE
+    if (assets.empty()) {
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+            std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
+            return 2;
+        }
+
+        char* pref = SDL_GetPrefPath("Sacred Native", "Sacred Gold");
+        if (!pref) {
+            std::cerr << "iOS application support directory is unavailable\n";
+            return 2;
+        }
+
+        const std::string root(pref);
+        SDL_free(pref);
+        assets = root + "game";
+        if (profile.empty()) {
+            profile = root + "profile";
+        }
+
+        if (game_module.empty()) {
+            game_module = root + "game-modules/libsacred_game.dylib";
+        }
+    }
+#endif
     if (assets.empty() || (!qa_path.empty() && evidence.empty())) {
         std::cerr << "Required: --assets PATH [--profile PATH] [--game-module PATH] [--evidence PATH] [--hle-trace] "
                      "[--stop-at-winmain]\n";
@@ -1430,7 +1462,87 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
     }
 }
 
+#if TARGET_OS_IPHONE
+int ios_wait_for_game(const std::string& message) {
+    std::cerr << "IOS_WAITING " << message << "\n";
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
+        return 1;
+    }
+
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_Window* window = SDL_CreateWindow("Sacred Native", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
+                                          SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_ALLOW_HIGHDPI);
+    SDL_GLContext gl = window ? SDL_GL_CreateContext(window) : nullptr;
+    std::cerr << "IOS_GL " << (gl ? "context-ok" : SDL_GetError()) << "\n";
+    SDL_Renderer* renderer = nullptr;
+    if (!gl) {
+        if (window) {
+            SDL_DestroyWindow(window);
+        }
+
+        window = SDL_CreateWindow("Sacred Native", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
+                                  SDL_WINDOW_FULLSCREEN | SDL_WINDOW_ALLOW_HIGHDPI);
+        renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED) : nullptr;
+        std::cerr << "IOS_RENDERER " << (renderer ? "ok" : SDL_GetError()) << "\n";
+    }
+
+    using ClearColor = void (*)(float, float, float, float);
+    using ClearFn = void (*)(unsigned int);
+    auto clear_color = gl ? reinterpret_cast<ClearColor>(SDL_GL_GetProcAddress("glClearColor")) : nullptr;
+    auto clear = gl ? reinterpret_cast<ClearFn>(SDL_GL_GetProcAddress("glClear")) : nullptr;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(25);
+    while (std::chrono::steady_clock::now() < until) {
+        SDL_Event event{};
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT) {
+                return 0;
+            }
+        }
+
+        if (gl && clear_color && clear) {
+            clear_color(0.08f, 0.10f, 0.14f, 1.0f);
+            clear(0x00004000);
+            SDL_GL_SwapWindow(window);
+        } else if (renderer) {
+            SDL_SetRenderDrawColor(renderer, 20, 26, 36, 255);
+            SDL_RenderClear(renderer);
+            SDL_RenderPresent(renderer);
+        }
+
+        SDL_Delay(16);
+    }
+
+    return 0;
+}
+#endif
+
+#if TARGET_OS_IPHONE
+extern "C"
+#endif
 int main(int argc, char** argv) {
+#if TARGET_OS_IPHONE
+    if (argc < 2) {
+        bool ready = false;
+        if (SDL_Init(SDL_INIT_VIDEO) == 0) {
+            char* pref = SDL_GetPrefPath("Sacred Native", "Sacred Gold");
+            if (pref) {
+                const std::string root(pref);
+                SDL_free(pref);
+                ready = std::filesystem::is_regular_file(root + "game/Sacred.exe") &&
+                        std::filesystem::is_regular_file(root + "game-modules/libsacred_game.dylib");
+            }
+        }
+
+        if (!ready) {
+            return ios_wait_for_game(
+                "Sacred Native is running. Copy your Sacred Gold folder to Documents/game and the iOS module "
+                "libsacred_game.dylib to Documents/game-modules, then launch again.");
+        }
+    }
+#endif
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--stop-at-winmain") {
             return run_guest(argc, argv, nullptr);

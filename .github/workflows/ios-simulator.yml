@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'ios/**'
+      - 'android/**'
       - '.github/workflows/ios-simulator.yml'
   workflow_dispatch:
 
@@ -14,17 +15,43 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - name: Configure (Xcode, iOS simulator)
+      - name: Fetch SDL2 and FreeType
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sacred-deps"
+          curl -fsSL -o "$RUNNER_TEMP/SDL2-2.32.10.tar.gz" \
+            https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
+          echo "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165  $RUNNER_TEMP/SDL2-2.32.10.tar.gz" | shasum -a 256 -c
+          tar -xzf "$RUNNER_TEMP/SDL2-2.32.10.tar.gz" -C "$RUNNER_TEMP/sacred-deps"
+          curl -fsSL -o "$RUNNER_TEMP/freetype-2.13.3.tar.xz" \
+            https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz
+          echo "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289  $RUNNER_TEMP/freetype-2.13.3.tar.xz" | shasum -a 256 -c
+          tar -xJf "$RUNNER_TEMP/freetype-2.13.3.tar.xz" -C "$RUNNER_TEMP/sacred-deps"
+      - name: Configure the simulator app
         run: >
           cmake -S ios -B build/ios-sim -G Xcode
           -DCMAKE_SYSTEM_NAME=iOS
           -DCMAKE_OSX_SYSROOT=iphonesimulator
           -DCMAKE_OSX_ARCHITECTURES=arm64
-      - name: Build
-        run: cmake --build build/ios-sim --config Debug --target sacred-ios
-      - name: Check simulator library
+          -DSACRED_DEPS_DIR="$RUNNER_TEMP/sacred-deps"
+      - name: Build Sacred Native
+        run: cmake --build build/ios-sim --config Debug --target sacred-native
+      - name: Boot the simulator and launch the app
         run: |
-          library=$(find build/ios-sim -name libsacred-ios.a -print -quit)
-          test -n "$library"
-          lipo -info "$library"
-          lipo "$library" -verify_arch arm64
+          set -euo pipefail
+          app=$(find build/ios-sim -name 'SacredNative.app' -type d | head -1)
+          test -n "$app"
+          uuid=$(xcrun simctl list devices available | grep -E 'iPhone' | head -1 | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
+          test -n "$uuid"
+          xcrun simctl boot "$uuid" || true
+          xcrun simctl bootstatus "$uuid" -b
+          xcrun simctl install "$uuid" "$app"
+          xcrun simctl launch "$uuid" dev.sacredgold.ios
+          sleep 12
+          mkdir -p artifacts
+          xcrun simctl io "$uuid" screenshot artifacts/ios-simulator.png
+          test -s artifacts/ios-simulator.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-screenshot
+          path: artifacts/ios-simulator.png
