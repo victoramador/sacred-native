@@ -45,7 +45,7 @@ struct Module {
     std::vector<Relocation> relocations;
     std::vector<uint32_t> tls_callbacks;
     uint32_t tls_index_address = 0;
-    uint32_t address(uint32_t rva, uint64_t width = 1) const;
+    uint32_t address(uint64_t rva, uint64_t width = 1) const;
 };
 struct HleSlot {
     std::string dll, symbol;
@@ -97,7 +97,7 @@ private:
     const Module* find(const std::string& name) const;
     uint32_t resolve(const std::string& dll, const std::string& symbol, std::set<std::string>& visiting) const;
     std::string string(const Module& module, uint32_t rva) const;
-    uint32_t word(const Module& module, uint32_t rva) const;
+    uint32_t word(const Module& module, uint64_t rva) const;
     void metadata(Module& module);
 };
 }
