@@ -328,6 +328,7 @@ int GamepadPlay::action_for(uint32_t bit, bool layer, const UiView& view) const 
 #ifdef __ANDROID__
     (void)layer;
     const PadAction binding = android_bindings_.action(bit);
+    if (binding == PadAction::unassigned) return none;
     if (binding != PadAction::standard) return action_for_android_binding(binding, view);
 
     // R3 clicks in interactive views. Preserve its original behavior in cutscenes unless explicitly remapped.
@@ -406,6 +407,7 @@ int GamepadPlay::action_for_android_binding(AndroidPadAction binding, const UiVi
 
     const bool windows = view.scope == UiView::Scope::windows && !typing_;
     switch (binding) {
+    case PadAction::unassigned: return none;
     case PadAction::primary: return left_button;
     case PadAction::secondary: return right_button;
     case PadAction::back: return vk_escape;
