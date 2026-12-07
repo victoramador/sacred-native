@@ -102,7 +102,7 @@ jobs:
           xcrun simctl install "$uuid" "$app"
           xcrun simctl launch --stdout="$logs/stdout.txt" --stderr="$logs/stderr.txt" "$uuid" dev.sacredgold.ios
           for attempt in {1..15}; do
-            if grep -Eq '^IOS_GL context-ok|^IOS_RENDERER ok' "$logs/stderr.txt"; then
+            if grep -Fxq 'IOS_IMPORT ready' "$logs/stderr.txt"; then
               xcrun simctl io "$uuid" screenshot "$logs/screenshot.png"
               test -s "$logs/screenshot.png"
               exit 0
@@ -110,7 +110,7 @@ jobs:
             sleep 1
           done
           cat "$logs/stderr.txt" || true
-          echo "::error::Sacred Native did not initialize a renderer on the iPhone simulator"
+          echo "::error::Sacred Native did not open its import screen on the iPhone simulator"
           exit 1
       - name: Package the simulator app for browser testing
         run: |

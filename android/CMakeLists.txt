@@ -199,7 +199,11 @@ if(SACRED_BUILD_GAME)
     endif()
     target_compile_options(sacred-native PRIVATE -Wall -Wextra -Werror -O1 -g1)
     if(SACRED_HOST_IOS)
+        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}")
+        target_compile_options(sacred-native PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
         set_target_properties(sacred-native PROPERTIES
+            OBJCXX_STANDARD 17
+            OBJCXX_STANDARD_REQUIRED YES
             MACOSX_BUNDLE TRUE
             OUTPUT_NAME "SacredNative"
             MACOSX_BUNDLE_INFO_PLIST "${SACRED_IOS_PLIST}"
@@ -213,6 +217,7 @@ if(SACRED_BUILD_GAME)
             SDL2::SDL2main
             "-framework UIKit"
             "-framework Foundation"
+            "-framework UniformTypeIdentifiers"
             "-framework QuartzCore"
             "-framework OpenGLES"
             "-framework CoreGraphics"

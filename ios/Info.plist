@@ -19,7 +19,9 @@
     <key>CFBundleShortVersionString</key>
     <string>1.4</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
+    <key>UIApplicationSupportsIndirectInputEvents</key>
+    <true/>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIRequiresFullScreen</key>
