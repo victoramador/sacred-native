@@ -1493,8 +1493,11 @@ int ios_wait_for_game(const std::string& message) {
     using ClearFn = void (*)(unsigned int);
     auto clear_color = gl ? reinterpret_cast<ClearColor>(SDL_GL_GetProcAddress("glClearColor")) : nullptr;
     auto clear = gl ? reinterpret_cast<ClearFn>(SDL_GL_GetProcAddress("glClear")) : nullptr;
-    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(25);
-    while (std::chrono::steady_clock::now() < until) {
+    if (!gl && !renderer) {
+        return 1;
+    }
+
+    while (true) {
         SDL_Event event{};
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) {
@@ -1514,8 +1517,6 @@ int ios_wait_for_game(const std::string& message) {
 
         SDL_Delay(16);
     }
-
-    return 0;
 }
 #endif
 
