@@ -29,12 +29,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sacred-deps"
-          curl -fsSL -o "$RUNNER_TEMP/SDL2-2.32.10.tar.gz" \
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 45 -o "$RUNNER_TEMP/SDL2-2.32.10.tar.gz" \
             https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
           echo "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165  $RUNNER_TEMP/SDL2-2.32.10.tar.gz" | shasum -a 256 -c
           tar -xzf "$RUNNER_TEMP/SDL2-2.32.10.tar.gz" -C "$RUNNER_TEMP/sacred-deps"
-          curl -fsSL -o "$RUNNER_TEMP/freetype-2.13.3.tar.xz" \
-            https://download.savannah.gnu.org/releases/freetype/freetype-2.13.3.tar.xz
+          curl -fsSL --connect-timeout 10 --max-time 45 -o "$RUNNER_TEMP/freetype-2.13.3.tar.xz" \
+            https://downloads.sourceforge.net/project/freetype/freetype2/2.13.3/freetype-2.13.3.tar.xz ||
+          curl -fsSL --connect-timeout 10 --max-time 45 -o "$RUNNER_TEMP/freetype-2.13.3.tar.xz" \
+            https://ftp.osuosl.org/pub/blfs/conglomeration/freetype/freetype-2.13.3.tar.xz
           echo "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289  $RUNNER_TEMP/freetype-2.13.3.tar.xz" | shasum -a 256 -c
           tar -xJf "$RUNNER_TEMP/freetype-2.13.3.tar.xz" -C "$RUNNER_TEMP/sacred-deps"
       - name: Configure the simulator app
