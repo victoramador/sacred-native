@@ -4,15 +4,27 @@ on:
   push:
     branches: [ios/bootstrap-xcode]
   pull_request:
-    branches: [ios/bootstrap-xcode]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-simulator.yml'
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - name: Verify iOS bootstrap docs
-        run: test -f ios/README.md
-      - name: Placeholder CMake configure
+      - name: Configure (Xcode, iOS simulator)
+        run: >
+          cmake -S ios -B build/ios-sim -G Xcode
+          -DCMAKE_SYSTEM_NAME=iOS
+          -DCMAKE_OSX_SYSROOT=iphonesimulator
+          -DCMAKE_OSX_ARCHITECTURES=arm64
+      - name: Build
+        run: cmake --build build/ios-sim --config Debug --target sacred-ios
+      - name: Check simulator library
         run: |
-          if test -f ios/CMakeLists.txt; then cmake -S ios -B build/ios-sim -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64; fi
+          library=$(find build/ios-sim -name libsacred-ios.a -print -quit)
+          test -n "$library"
+          lipo -info "$library"
+          lipo "$library" -verify_arch arm64
