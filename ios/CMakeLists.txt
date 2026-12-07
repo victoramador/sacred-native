@@ -7,6 +7,9 @@ endif()
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "" FORCE)
 # Apple clang warns that OpenGL ES is deprecated. The runtime still uses it, and -Werror must not stop the simulator build.
+foreach(lang C CXX OBJC OBJCXX)
+    set(CMAKE_${lang}_FLAGS "${CMAKE_${lang}_FLAGS} -Wno-deprecated-declarations")
+endforeach()
 add_compile_options(-Wno-deprecated-declarations)
 set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO")
 set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO")

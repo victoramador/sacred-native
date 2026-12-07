@@ -100,6 +100,7 @@ target_include_directories(sacred_window PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sacred_window PUBLIC ${SACRED_VIDEO_LIBRARIES} PRIVATE ${SACRED_FONT_LIBRARY})
 if(SACRED_HOST_IOS)
     target_compile_definitions(sacred_window PUBLIC SACRED_GLES=1)
+    target_compile_options(sacred_window PRIVATE -Wno-deprecated-declarations)
     target_link_libraries(sacred_window PUBLIC "-framework OpenGLES")
 endif()
 target_sources(sacred_window PRIVATE platform/display_safe_area.cpp)
@@ -207,6 +208,7 @@ if(SACRED_BUILD_GAME)
             XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY ""
             XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
         target_compile_definitions(sacred-native PRIVATE SACRED_GLES=1)
+        target_compile_options(sacred-native PRIVATE -Wno-deprecated-declarations)
         target_link_libraries(sacred-native PRIVATE
             SDL2::SDL2main
             "-framework UIKit"
