@@ -33,6 +33,7 @@ struct GamepadState {
     bool connected = false;
 #ifdef __ANDROID__
     bool reset = false;  // Controller changed or the window lost focus since the last frame.
+    bool touch_move = false, touch_cursor = false; // The touch stick owns its axis while a finger is down.
 #endif
     uint32_t buttons = 0; // pad::Button bits
     // Raw stick positions in -1..1, x to the right and y down (screen directions); triggers 0..1.
@@ -53,5 +54,15 @@ inline Stick dead_zone(float x, float y, float deadzone) {
 
     const float scaled = std::min(1.0f, (length - deadzone) / std::max(1e-3f, 1.0f - deadzone));
     return {x / length * scaled, y / length * scaled, scaled};
+}
+
+inline Stick cursor_deflection(float x, float y, float deadzone) {
+    Stick stick = dead_zone(x, y, deadzone);
+    // Keep fine movement near the centre, with a gradual rise to full speed at the rim.
+    const float response = 0.20f + 0.80f * stick.length;
+    stick.x *= response;
+    stick.y *= response;
+    stick.length *= response;
+    return stick;
 }
 }

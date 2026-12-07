@@ -22,7 +22,7 @@ struct AndroidHud {
 
 // 0 follows the 768-row reference, -1 keeps the original guest sizes, positive is a percentage of the reference.
 void bind_android_hud(Control& control, int width, int height, int ui_scale_percent = 0);
-void sample_android_ui_mode(const Memory& memory);
+int sample_android_ui_mode(const Memory& memory, bool reference_layout);
 void android_ui_window_point(const Memory& memory, uint32_t window, float& x, float& y);
 const AndroidHud* active_android_hud();
 }

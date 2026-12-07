@@ -11,6 +11,9 @@
 #include <exception>
 #include <utility>
 #include <vector>
+#ifdef __ANDROID__
+#include "../../platform/android_input.h"
+#endif
 
 namespace sacred {
 namespace {
@@ -29,6 +32,20 @@ constexpr uint32_t is_enemy = 0x00548f60;        // thiscall (creature, target c
 constexpr uint32_t dynamic_cast_ = 0x0084a961;   // cdecl (object, 0, source type, target type, 0) -> object or 0
 constexpr uint32_t object_type_descriptor = 0x008eb648, creature_type_descriptor = 0x008eb660;
 constexpr uint32_t order_vtable = 0x0089095c;
+
+struct WalkAddresses {
+    uint32_t engine, manager, input_flags, find_object, view_offset, issue_order, order_type;
+};
+constexpr WalkAddresses reference_walk{
+    engine_cell, object_manager_cell, world_input_flags, object_data, get_view_offset, send_order, order_vtable};
+// SCRED1 retains these structures. Its original render loop and order routines are at different addresses.
+constexpr WalkAddresses scred1_walk{
+    0x00ad5e78, 0x00ad4bc0, 0x00ab635c, 0x005fe010, 0x006113c0, 0x00617050, 0x0088f95c};
+constexpr uint32_t scred1_flip_return = 0x0060ea6f;
+
+const WalkAddresses& walk_addresses(bool reference) {
+    return reference ? reference_walk : scred1_walk;
+}
 
 // cUI_Manager and its controls.
 constexpr uint32_t ui_flags = 0x08, ui_windows = 0x80, ui_focus = 0x148;
@@ -67,6 +84,8 @@ constexpr float use_range = 260.0f;
 constexpr float aim_cone = 90.0f; // degrees around the stick's direction
 constexpr uint64_t order_check_ns = 200'000'000, search_ns = 150'000'000;
 #ifdef __ANDROID__
+constexpr float touch_deadzone = 0.06f;
+constexpr float controller_cursor_deadzone = 0.14f;
 constexpr uint64_t turn_interval_ns = 65'000'000;
 constexpr float turn_dot = 0.96f; // reissue the move order after a turn of about 16 degrees
 #endif
@@ -425,7 +444,7 @@ int GamepadPlay::action_for_android_binding(AndroidPadAction binding, const UiVi
 }
 #endif
 
-void GamepadPlay::present(Control& control) {
+void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_movement) {
     if (broken_) {
         return;
     }
@@ -435,6 +454,34 @@ void GamepadPlay::present(Control& control) {
         const float dt = last_ns_ ? std::clamp(float(now - last_ns_) * 1e-9f, 0.0f, 0.1f) : 0.0f;
         last_ns_ = now;
         GamepadState pad = host_.gamepad_state();
+#ifdef __ANDROID__
+        const bool physical_connected = pad.connected;
+        const AndroidStick move = android_stick(0), cursor = android_stick(1);
+        if (move.active) {
+            pad.touch_move = true;
+            pad.lx = move.x;
+            pad.ly = move.y;
+        }
+        if (cursor.active) {
+            pad.touch_cursor = true;
+            pad.rx = cursor.x;
+            pad.ry = cursor.y;
+        }
+        pad.connected = pad.connected || move.active || cursor.active;
+        if (!reference_layout_) {
+            if (pad.connected) {
+                sync_cursor();
+                move_android_cursor(pad, dt);
+            }
+            if (allow_legacy_movement && (walking_ || pad.connected) &&
+                main_loop_present(control, scred1_flip_return)) {
+                world(control, pad, now);
+            } else if (!allow_legacy_movement) {
+                walking_ = false;
+            }
+            return;
+        }
+#endif
 #ifdef SACRED_QA
         if (probe_) {
             pad.connected = true; // QA: no controller, but everything that reads the game runs
@@ -530,9 +577,10 @@ void GamepadPlay::present(Control& control) {
         previous_ = buttons;
 #ifdef __ANDROID__
         if (pointer_ready) {
-            if (context_ == Context::world) {
+            if (context_ == Context::world ||
+                (context_ != Context::movie && (pad.touch_cursor || !physical_connected))) {
                 sync_cursor();
-                move_cursor(pad.rx, pad.ry, 1.0f, dt);
+                move_android_cursor(pad, dt);
             } else if (context_ != Context::movie) {
                 navigate(control.memory, pad, view_, now, dt);
             }
@@ -752,11 +800,10 @@ void GamepadPlay::sync_cursor() {
     }
 }
 
-void GamepadPlay::move_cursor(float x, float y, float speed, float dt) {
-    // The deflection beyond the deadzone, squared: fine moves near the centre, full speed at the rim.
-    const Stick move = dead_zone(x, y, dead);
+void GamepadPlay::move_cursor(float x, float y, float speed, float dt, float deadzone) {
+    const Stick move = cursor_deflection(x, y, deadzone);
     if (move.length > 0) {
-        const float step = cursor_speed * speed * scale_ * move.length * dt;
+        const float step = cursor_speed * speed * scale_ * dt;
         const float to_x = std::clamp(cursor_x_ + move.x * step, 0.0f, float(width_ - 1));
         const float to_y = std::clamp(cursor_y_ + move.y * step, 0.0f, float(height_ - 1));
         pointer(int(std::lround(to_x)), int(std::lround(to_y)));
@@ -764,6 +811,12 @@ void GamepadPlay::move_cursor(float x, float y, float speed, float dt) {
         cursor_y_ = to_y;
     }
 }
+
+#ifdef __ANDROID__
+void GamepadPlay::move_android_cursor(const GamepadState& pad, float dt) {
+    move_cursor(pad.rx, pad.ry, 1.0f, dt, pad.touch_cursor ? touch_deadzone : controller_cursor_deadzone);
+}
+#endif
 
 void GamepadPlay::scroll(float y, float dt) {
     const Stick stick = dead_zone(0, y, dead);
@@ -933,13 +986,13 @@ void GamepadPlay::navigate(Memory& memory, const GamepadState& pad, const UiView
     }
 
 #ifdef __ANDROID__
-    move_cursor(pad.rx, pad.ry, 1.0f, dt);
+    move_android_cursor(pad, dt);
 #else
     // The free cursor: the right stick in a list, else the left (the right one scrolls).
     if (list) {
-        move_cursor(pad.rx, pad.ry, 0.6f, dt);
+        move_cursor(pad.rx, pad.ry, 0.6f, dt, dead);
     } else {
-        move_cursor(pad.lx, pad.ly, 1.0f, dt);
+        move_cursor(pad.lx, pad.ly, 1.0f, dt, dead);
         scroll(pad.ry, dt);
     }
 #endif
@@ -1020,20 +1073,20 @@ void GamepadPlay::hold_left(Control& control, bool held) {
 
 namespace {
 // The creature the mouse commands (the hero, or its mount), 0 while the world takes no mouse.
-uint32_t controlled(Control& control) {
+uint32_t controlled(Control& control, const WalkAddresses& layout = reference_walk) {
     Memory& memory = control.memory;
-    const uint32_t engine = memory.load32(engine_cell), manager = memory.load32(object_manager_cell);
+    const uint32_t engine = memory.load32(layout.engine), manager = memory.load32(layout.manager);
     if (!engine || !manager || (memory.load32(engine + engine_flags) & engine_no_world_input) ||
-        (memory.load32(world_input_flags) & 2)) {
+        (memory.load32(layout.input_flags) & 2)) {
         return 0;
     }
 
     const uint32_t id = memory.load32(engine + engine_controlled);
-    return id && !(id & 0x80000000u) ? call(control, object_data, thiscall2, {manager, id}) : 0;
+    return id && !(id & 0x80000000u) ? call(control, layout.find_object, thiscall2, {manager, id}) : 0;
 }
 
-uint32_t world_view(Memory& memory) {
-    const uint32_t engine = memory.load32(engine_cell);
+uint32_t world_view(Memory& memory, uint32_t engine_address = engine_cell) {
+    const uint32_t engine = memory.load32(engine_address);
     if (!engine) {
         return 0;
     }
@@ -1044,8 +1097,9 @@ uint32_t world_view(Memory& memory) {
 }
 
 bool GamepadPlay::hero_point(Control& control, float& x, float& y) {
-    const uint32_t engine = control.memory.load32(engine_cell);
-    if (!engine || !world_view(control.memory)) {
+    const auto& layout = walk_addresses(reference_layout_);
+    const uint32_t engine = control.memory.load32(layout.engine);
+    if (!engine || !world_view(control.memory, layout.engine)) {
         return false;
     }
 
@@ -1055,7 +1109,7 @@ bool GamepadPlay::hero_point(Control& control, float& x, float& y) {
 
     // The hero stands at the screen centre minus twice the view's trailing offset; hold-to-walk measures its
     // direction from there (0x4fb8af).
-    call(control, get_view_offset, thiscall3, {engine, scratch_ + scratch_offset, scratch_ + scratch_offset + 4});
+    call(control, layout.view_offset, thiscall3, {engine, scratch_ + scratch_offset, scratch_ + scratch_offset + 4});
     x = float(width_) * 0.5f - 2.0f * float(int32_t(control.memory.load32(scratch_ + scratch_offset)));
     y = float(height_) * 0.5f - 2.0f * float(int32_t(control.memory.load32(scratch_ + scratch_offset + 4)));
     return true;
@@ -1063,7 +1117,9 @@ bool GamepadPlay::hero_point(Control& control, float& x, float& y) {
 
 bool GamepadPlay::send_walk(Control& control, int x, int y) {
     Memory& memory = control.memory;
-    const uint32_t engine = memory.load32(engine_cell), view = world_view(memory), creature = controlled(control);
+    const auto& layout = walk_addresses(reference_layout_);
+    const uint32_t engine = memory.load32(layout.engine), view = world_view(memory, layout.engine);
+    const uint32_t creature = controlled(control, layout);
     if (!engine || !view || !creature) {
         return false;
     }
@@ -1083,7 +1139,7 @@ bool GamepadPlay::send_walk(Control& control, int x, int y) {
         memory.store32(order + offset, 0);
     }
 
-    memory.store32(order, order_vtable);
+    memory.store32(order, layout.order_type);
     memory.store32(order + order_type, order_move);
     memory.store32(order + order_mode, order_walk);
     memory.store32(order + order_x, memory.load32(point + 4));
@@ -1093,7 +1149,7 @@ bool GamepadPlay::send_walk(Control& control, int x, int y) {
     // The follow walk lasts while the left button is held: the bit without a press, whose click would path-find.
     hold_left(control, true);
 #endif
-    call(control, send_order, thiscall3, {engine, creature, order});
+    call(control, layout.issue_order, thiscall3, {engine, creature, order});
     walker_x_ = int32_t(memory.load32(creature + object_x));
     walker_y_ = int32_t(memory.load32(creature + object_y));
 #ifdef __ANDROID__
@@ -1116,7 +1172,8 @@ void GamepadPlay::stop_walk(Control& control, bool order) {
     }
 
     Memory& memory = control.memory;
-    const uint32_t engine = memory.load32(engine_cell), creature = controlled(control);
+    const auto& layout = walk_addresses(reference_layout_);
+    const uint32_t engine = memory.load32(layout.engine), creature = controlled(control, layout);
     if (!engine || !creature || !scratch_) {
         return;
     }
@@ -1126,13 +1183,18 @@ void GamepadPlay::stop_walk(Control& control, bool order) {
         memory.store32(stop + offset, 0);
     }
 
-    memory.store32(stop, order_vtable);
+    memory.store32(stop, layout.order_type);
     memory.store32(stop + order_type, order_move);
-    call(control, send_order, thiscall3, {engine, creature, stop});
+    call(control, layout.issue_order, thiscall3, {engine, creature, stop});
 }
 
 void GamepadPlay::world(Control& control, const GamepadState& pad, uint64_t now) {
-    const Stick walk = dead_zone(pad.lx, pad.ly, dead);
+#ifdef __ANDROID__
+    const float walk_deadzone = pad.touch_move ? touch_deadzone : dead;
+#else
+    constexpr float walk_deadzone = dead;
+#endif
+    const Stick walk = dead_zone(pad.lx, pad.ly, walk_deadzone);
     if (walk.length > 0) {
         face_x_ = walk.x / walk.length;
         face_y_ = walk.y / walk.length;
@@ -1197,7 +1259,7 @@ void GamepadPlay::world(Control& control, const GamepadState& pad, uint64_t now)
         aim_walk();
     } else if (now - order_ns_ >= order_check_ns) {
         order_ns_ = now;
-        const uint32_t creature = controlled(control);
+        const uint32_t creature = controlled(control, walk_addresses(reference_layout_));
         if (!creature) {
             walking_ = false;
             return;

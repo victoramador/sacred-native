@@ -3,13 +3,26 @@
 namespace sacred {
 constexpr int android_control_event = 0x53414352;
 
-enum class AndroidControl {
-    Inventory = 1,
-    Ability,
-    Healing,
-    Concentration,
-    Menu,
-    ZoomIn,
-    ZoomOut,
+// Codes below 256 are Windows virtual keys. Keep the mouse codes in sync with TouchActions.java.
+enum AndroidControl {
+    android_left_click = 256,
+    android_right_click,
+    android_middle_click,
+    android_wheel_up,
+    android_wheel_down,
 };
+
+enum class AndroidControlPhase {
+    Release,
+    Press,
+    Tap,
+    Cancel,
+};
+
+struct AndroidStick {
+    float x, y;
+    bool active;
+};
+
+AndroidStick android_stick(int index);
 }

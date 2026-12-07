@@ -3,208 +3,347 @@ package dev.sacredgold.android;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.IntPredicate;
 
 final class TouchControls extends FrameLayout {
-    static final int MIN_SIZE = 42;
-    static final int MAX_SIZE = 110;
-    static final int MIN_OPACITY = 25;
+    static final int MIN_SIZE = 42, MAX_SIZE = 110, MIN_OPACITY = 25;
+    private static final int MAX_BUTTONS = 24;
+    private static final int DEFAULT_SIZE = 52, DEFAULT_OPACITY = 82;
+    private static final int STICK_SIZE = 96;
+    private static final int RELEASE = 0, PRESS = 1, TAP = 2, CANCEL = 3;
+    private static final String PREFERENCES = "touch_controls", ORDER = "button_order";
+    private static final String CURSOR_ONLY = "cursor_only";
+    private static final String DEFAULT_ORDER =
+        "INVENTORY,ABILITY,HEALING,CONCENTRATION,MENU,ZOOM_IN,ZOOM_OUT,LEFT_CLICK,ENTER,TAB";
 
-    enum Control {
-        INVENTORY(1, R.string.inventory, .24f, 0xffe6c875),
-        ABILITY(2, R.string.ability, .37f, 0xffecc28b),
-        HEALING(3, R.string.health_potion, .50f, 0xfffa9d91),
-        CONCENTRATION(4, R.string.concentration_potion, .63f, 0xff9edcfe),
-        MENU(5, R.string.menu, .76f, 0xffebebeb),
-        ZOOM_IN(6, R.string.zoom_in, .08f, .43f, 0xffe6edf2),
-        ZOOM_OUT(7, R.string.zoom_out, .08f, .57f, 0xffe6edf2);
-
-        final int action;
-        final int label;
-        final float defaultX, defaultY;
-        final int color;
-
-        Control(int action, int label, float defaultY, int color) {
-            this(action, label, .92f, defaultY, color);
-        }
-
-        Control(int action, int label, float defaultX, float defaultY, int color) {
-            this.action = action;
-            this.label = label;
-            this.defaultX = defaultX;
-            this.defaultY = defaultY;
-            this.color = color;
-        }
+    @FunctionalInterface
+    interface Input {
+        boolean send(int action, int phase);
     }
 
-    private static final int DEFAULT_SIZE = 52;
-    private static final int DEFAULT_OPACITY = 82;
-    private static final long GAME_UI_POLL_MS = 100;
-    private static final float INVENTORY_CLOSE_X = .09f, INVENTORY_CLOSE_Y = .22f;
+    @FunctionalInterface
+    interface StickInput {
+        void send(int stick, float x, float y, boolean active);
+    }
 
-    private enum GameUi { PLAYING, INVENTORY, MENU }
+    private final Map<String, ControlView> buttons = new LinkedHashMap<>();
+    private final SharedPreferences preferences;
+    private final Context labels;
+    private final Input input;
+    private final StickInput sticks;
+    private final Consumer<ControlView> select;
+    private final boolean haptics;
+    private final Runnable gameUiPoll = this::pollGameUi;
+    private int shownMode;
 
     private static native int nativeUiMode();
 
-    private static GameUi gameUi() {
-        int mode = nativeUiMode();
-        return mode == 1 ? GameUi.INVENTORY : mode == 2 ? GameUi.MENU : GameUi.PLAYING;
+    TouchControls(Context context, Input input, StickInput sticks, Consumer<ControlView> select) {
+        super(context);
+        this.input = input;
+        this.sticks = sticks;
+        this.select = select;
+        labels = AppLanguage.context(context);
+        haptics = input != null && AppSettings.hapticControls(context);
+        preferences = preferences(context);
+        setMotionEventSplittingEnabled(true);
+        loadButtons();
     }
 
-    private final ControlView[] buttons = new ControlView[Control.values().length];
-    private final SharedPreferences preferences;
-    private final Context labels;
-    private final boolean gameControls;
-    private final Runnable gameUiPoll = this::pollGameUi;
-    private boolean gameUiAvailable = true;
-    private GameUi shownUi = GameUi.PLAYING;
-    private Control selected;
+    static boolean cursorOnly(Context context) {
+        return preferences(context).getBoolean(CURSOR_ONLY, false);
+    }
 
-    TouchControls(Context context, IntPredicate trigger, Consumer<Control> choose) {
-        super(context);
-        labels = AppLanguage.context(context);
-        gameControls = choose == null;
-        boolean haptics = gameControls && AppSettings.hapticControls(context);
-        preferences = context.getSharedPreferences("touch_controls", Context.MODE_PRIVATE);
-        for (Control control : Control.values()) {
-            ControlView button = new ControlView(context, control, labels.getString(control.label));
-            load(button);
-            buttons[control.ordinal()] = button;
-            addView(button);
-            if (gameControls) {
-                button.setOnClickListener(view -> {
-                    if (button.closeInventory) {
-                        GameUi liveUi = gameUi();
-                        if (liveUi != GameUi.INVENTORY) {
-                            showGameUi(liveUi);
-                            return;
-                        }
-                    }
-                    // I toggles Backpack but switches to it from Combat Arts or Combo. Esc closes every page.
-                    int action = button.closeInventory ? Control.MENU.action : control.action;
-                    if (trigger.test(action) && haptics) {
-                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                    }
-                });
-                button.setFocusable(true);
-            } else {
-                button.setOnTouchListener(new Drag(button, choose));
-                button.setOnClickListener(view -> choose.accept(control));
-            }
+    static boolean hasSticks(Context context) {
+        SharedPreferences saved = preferences(context);
+        for (String id : saved.getString(ORDER, DEFAULT_ORDER).split(",")) {
+            int action = saved.getInt(id + "_action", 0);
+            if (action == TouchActions.MOVE_STICK || action == TouchActions.CURSOR_STICK) return true;
+        }
+        return false;
+    }
+
+    void setCursorOnly(boolean enabled) {
+        preferences.edit().putBoolean(CURSOR_ONLY, enabled).apply();
+    }
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+    }
+
+    private void loadButtons() {
+        for (String id : preferences.getString(ORDER, DEFAULT_ORDER).split(",")) {
+            if (!id.isEmpty() && !buttons.containsKey(id) && canAdd()) addViewFor(id, null);
+        }
+    }
+
+    private ControlView addViewFor(String id, TouchActions.Action initial) {
+        float x = .92f, y = .24f;
+        int action = TouchActions.ESC;
+        // The original button IDs keep any saved positions, sizes and opacity.
+        switch (id) {
+            case "INVENTORY": action = 'I'; break;
+            case "ABILITY": action = TouchActions.RIGHT_CLICK; y = .37f; break;
+            case "HEALING": action = TouchActions.SPACE; y = .50f; break;
+            case "CONCENTRATION": action = 'R'; y = .63f; break;
+            case "MENU": y = .76f; break;
+            case "ZOOM_IN": action = TouchActions.WHEEL_UP; x = .08f; y = .43f; break;
+            case "ZOOM_OUT": action = TouchActions.WHEEL_DOWN; x = .08f; y = .57f; break;
+            case "LEFT_CLICK": action = TouchActions.LEFT_CLICK; x = .08f; y = .73f; break;
+            case "ENTER": action = TouchActions.ENTER; x = .08f; y = .25f; break;
+            case "TAB": action = TouchActions.TAB; x = .08f; y = .89f; break;
+            default:
+                // New buttons start in a free spot near the right edge, clear of the editor panel.
+                x = .80f;
+                y = .19f;
+                for (int i = 0; i < MAX_BUTTONS; i++) {
+                    if (freeSpot(x, y)) break;
+                    y += .15f;
+                    if (y > .9f) { y = .19f; x -= .11f; }
+                }
+                break;
+        }
+        ControlView button = new ControlView(getContext(), id);
+        if (initial != null && initial.isStick()) {
+            x = initial.code == TouchActions.MOVE_STICK ? .22f : .78f;
+            y = .73f;
+        }
+        button.x = preferences.getFloat(id + "_x", x);
+        button.y = preferences.getFloat(id + "_y", y);
+        button.opacity = preferences.getInt(id + "_opacity", DEFAULT_OPACITY);
+        TouchActions.Action saved = TouchActions.find(preferences.getInt(id + "_action", action));
+        bind(button, initial != null ? initial : saved != null ? saved : TouchActions.find(action));
+        button.size = preferences.getInt(id + "_size", button.action.isStick() ? STICK_SIZE : DEFAULT_SIZE);
+        resize(button);
+        button.setAlpha(button.opacity / 100f);
+        if (input == null) {
+            button.setOnTouchListener(new Drag(button));
+            button.setOnClickListener(view -> select.accept(button));
+        } else {
+            button.setOnTouchListener((view, event) ->
+                button.action.isStick() ? playStick(button, event) : playTouch(button, event));
+            button.setOnClickListener(view -> {
+                if (!button.touchClick && !button.action.isStick()) send(button, TAP);
+            });
+        }
+        button.setFocusable(true);
+        buttons.put(id, button);
+        addView(button);
+        return button;
+    }
+
+    private boolean freeSpot(float x, float y) {
+        for (ControlView button : buttons.values()) {
+            if (Math.abs(button.x - x) < .09f && Math.abs(button.y - y) < .13f) return false;
+        }
+        return true;
+    }
+
+    private boolean playTouch(ControlView button, MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                button.held = send(button, PRESS);
+                button.setPressed(button.held);
+                return true;
+            case MotionEvent.ACTION_UP:
+                release(button, RELEASE);
+                button.touchClick = true;
+                button.performClick();
+                button.touchClick = false;
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                release(button, CANCEL);
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private boolean playStick(ControlView button, MotionEvent event) {
+        int index = event.getActionIndex();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                button.stickPointer = event.getPointerId(index);
+                updateStick(button, event.getX(index), event.getY(index));
+                break;
+            case MotionEvent.ACTION_MOVE:
+                index = event.findPointerIndex(button.stickPointer);
+                if (index >= 0) updateStick(button, event.getX(index), event.getY(index));
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                if (event.getPointerId(index) == button.stickPointer) release(button, CANCEL);
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                release(button, CANCEL);
+                break;
+        }
+        return true;
+    }
+
+    private void updateStick(ControlView button, float x, float y) {
+        float radius = button.getWidth() * (15f / 48f);
+        if (radius <= 0) return;
+        x = (x - button.getWidth() / 2f) / radius;
+        y = (y - button.getHeight() / 2f) / radius;
+        float length = Math.max(1f, (float) Math.hypot(x, y));
+        button.stickX = x / length;
+        button.stickY = y / length;
+        sendStick(button, true);
+    }
+
+    private void sendStick(ControlView button, boolean active) {
+        int role = button.action.code == TouchActions.MOVE_STICK ? 0 : 1;
+        sticks.send(role, button.stickX, button.stickY, active);
+        button.invalidate();
+    }
+
+    private boolean send(ControlView button, int phase) {
+        boolean sent = input.send(button.action.code, phase);
+        if (sent && haptics && (phase == PRESS || phase == TAP)) {
+            button.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        }
+        return sent;
+    }
+
+    private void release(ControlView button, int phase) {
+        if (button.stickPointer >= 0) {
+            button.stickPointer = -1;
+            button.stickX = button.stickY = 0;
+            sendStick(button, false);
+        }
+        if (button.held) {
+            button.held = false;
+            button.setPressed(false);
+            send(button, phase);
         }
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        monitorGameUi();
+        if (input != null) post(gameUiPoll);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(gameUiPoll);
+        releaseAll();
         super.onDetachedFromWindow();
     }
 
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        monitorGameUi();
+        removeCallbacks(gameUiPoll);
+        if (input != null && visibility == VISIBLE && isAttachedToWindow()) post(gameUiPoll);
+        else releaseAll();
     }
 
-    private void monitorGameUi() {
-        if (!gameControls || !gameUiAvailable) {
-            return;
-        }
-        removeCallbacks(gameUiPoll);
-        if (isAttachedToWindow() && getWindowVisibility() == VISIBLE) {
-            post(gameUiPoll);
-        }
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) releaseAll();
+    }
+
+    private void releaseAll() {
+        if (input == null) return;
+        for (ControlView button : buttons.values()) release(button, CANCEL);
     }
 
     private void pollGameUi() {
-        if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE) {
-            return;
-        }
+        if (!isAttachedToWindow() || getWindowVisibility() != VISIBLE) return;
         try {
-            showGameUi(gameUi());
-            postDelayed(gameUiPoll, GAME_UI_POLL_MS);
+            int mode = nativeUiMode();
+            if (mode != shownMode) {
+                shownMode = mode;
+                HashSet<Integer> inventoryActions = new HashSet<>();
+                for (ControlView button : buttons.values()) {
+                    int action = button.action.code;
+                    boolean show = mode == 0 || (mode == 2 && button.action.availableInMenus())
+                        || (mode == 1 && inventoryPosition(action) > 0 && inventoryActions.add(action));
+                    if (!show) release(button, RELEASE);
+                    button.setVisibility(show ? VISIBLE : INVISIBLE);
+                    resize(button);
+                    position(button);
+                }
+            }
+            postDelayed(gameUiPoll, 100);
         } catch (UnsatisfiedLinkError unavailable) {
-            gameUiAvailable = false;
-            showGameUi(GameUi.PLAYING);
             Log.w("SacredControls", "Native UI state unavailable", unavailable);
         }
     }
 
-    private void showGameUi(GameUi mode) {
-        if (shownUi == mode) {
-            return;
+    ControlView first() {
+        return buttons.isEmpty() ? null : buttons.values().iterator().next();
+    }
+
+    boolean canAdd() {
+        return buttons.size() < MAX_BUTTONS;
+    }
+
+    boolean canAssign(TouchActions.Action action, ControlView target) {
+        if (!action.isStick()) return true;
+        for (ControlView button : buttons.values()) {
+            if (button != target && button.action == action) return false;
         }
-        shownUi = mode;
-        for (ControlView button : buttons) {
-            boolean inventory = button.control == Control.INVENTORY;
-            boolean close = inventory && mode == GameUi.INVENTORY;
-            boolean interactive = mode == GameUi.PLAYING || close;
-            button.setAlpha(interactive ? button.opacity / 100f : 0f);
-            button.setClickable(interactive);
-            button.setFocusable(interactive);
-            button.setImportantForAccessibility(interactive ? IMPORTANT_FOR_ACCESSIBILITY_YES
-                : IMPORTANT_FOR_ACCESSIBILITY_NO);
-            if (inventory) {
-                button.closeInventory = close;
-                button.setContentDescription(labels.getString(close ? R.string.close_inventory : button.control.label));
-                position(button);
-            }
+        return true;
+    }
+
+    ControlView addButton(TouchActions.Action action) {
+        if (!canAdd()) return null;
+        int number = 1;
+        while (buttons.containsKey("BUTTON" + number)) number++;
+        ControlView button = addViewFor("BUTTON" + number, action);
+        save(button);
+        saveOrder();
+        return button;
+    }
+
+    void removeButton(ControlView button) {
+        buttons.remove(button.id);
+        removeView(button);
+        String id = button.id;
+        preferences.edit().remove(id + "_x").remove(id + "_y").remove(id + "_size")
+            .remove(id + "_opacity").remove(id + "_action").apply();
+        saveOrder();
+    }
+
+    void choose(ControlView selected) {
+        for (ControlView button : buttons.values()) {
+            button.setSelected(button == selected);
             button.invalidate();
         }
-        invalidate();
     }
 
-    private void load(ControlView button) {
-        String key = button.control.name();
-        button.x = preferences.getFloat(key + "_x", button.control.defaultX);
-        button.y = preferences.getFloat(key + "_y", button.control.defaultY);
-        button.size = preferences.getInt(key + "_size", DEFAULT_SIZE);
-        button.opacity = preferences.getInt(key + "_opacity", DEFAULT_OPACITY);
-        appearance(button);
-    }
-
-    void choose(Control control) {
-        selected = control;
-        for (ControlView button : buttons) {
-            button.setSelected(button.control == selected);
-            button.invalidate();
+    void changeAction(ControlView button, TouchActions.Action action) {
+        if (button.action.isStick() != action.isStick()) {
+            button.size = action.isStick() ? STICK_SIZE : DEFAULT_SIZE;
         }
-    }
-
-    int size(Control control) {
-        return buttons[control.ordinal()].size;
-    }
-
-    int opacity(Control control) {
-        return buttons[control.ordinal()].opacity;
-    }
-
-    void changeSize(Control control, int value) {
-        ControlView button = buttons[control.ordinal()];
-        button.size = value;
-        appearance(button);
+        bind(button, action);
+        resize(button);
         position(button);
         save(button);
     }
 
-    void changeOpacity(Control control, int value) {
-        ControlView button = buttons[control.ordinal()];
+    void changeSize(ControlView button, int value) {
+        button.size = value;
+        resize(button);
+        position(button);
+        save(button);
+    }
+
+    void changeOpacity(ControlView button, int value) {
         button.opacity = value;
         button.setAlpha(value / 100f);
         save(button);
@@ -212,61 +351,76 @@ final class TouchControls extends FrameLayout {
 
     void reset() {
         preferences.edit().clear().apply();
-        for (ControlView button : buttons) {
-            load(button);
-            position(button);
-        }
+        buttons.clear();
+        removeAllViews();
+        loadButtons();
+    }
+
+    private void bind(ControlView button, TouchActions.Action action) {
+        button.action = action;
+        button.setContentDescription(action.label(labels));
+        button.invalidate();
+    }
+
+    private void saveOrder() {
+        preferences.edit().putString(ORDER, android.text.TextUtils.join(",", buttons.keySet())).apply();
     }
 
     private void save(ControlView button) {
-        String key = button.control.name();
-        preferences.edit().putFloat(key + "_x", button.x).putFloat(key + "_y", button.y)
-            .putInt(key + "_size", button.size).putInt(key + "_opacity", button.opacity).apply();
+        String id = button.id;
+        preferences.edit().putFloat(id + "_x", button.x).putFloat(id + "_y", button.y)
+            .putInt(id + "_size", button.size).putInt(id + "_opacity", button.opacity)
+            .putInt(id + "_action", button.action.code).apply();
     }
 
-    private void appearance(ControlView button) {
-        int diameter = pixels(button.size);
+    private void resize(ControlView button) {
+        int diameter = diameter(button);
         button.setLayoutParams(new LayoutParams(diameter, diameter));
-        button.setAlpha(button.opacity / 100f);
     }
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        for (ControlView button : buttons) {
-            position(button);
-        }
+        for (ControlView button : buttons.values()) position(button);
     }
 
     private void position(ControlView button) {
-        float radius = pixels(button.size) / 2f;
-        boolean closeInventory = button.closeInventory;
-        float x = closeInventory ? INVENTORY_CLOSE_X : button.x;
-        float y = closeInventory ? INVENTORY_CLOSE_Y : button.y;
+        float radius = diameter(button) / 2f;
+        float side = shownMode == 1 ? inventoryPosition(button.action.code) : 0;
+        float x = side > 0 ? (button.action.isStick() ? .22f : .08f) : button.x;
+        float y = side > 0 ? side : button.y;
         button.setTranslationX(clampCenter(x * getWidth(), getWidth(), radius) - radius);
         button.setTranslationY(clampCenter(y * getHeight(), getHeight(), radius) - radius);
     }
 
-    private static float clampCenter(float value, int extent, float radius) {
-        if (extent < radius * 2f) {
-            return extent / 2f;
+    private static float inventoryPosition(int action) {
+        switch (action) {
+            case TouchActions.ESC: return .19f;
+            case TouchActions.MIDDLE_CLICK: return .39f;
+            case TouchActions.RIGHT_CLICK: return .59f;
+            case TouchActions.LEFT_CLICK: return .79f;
+            case TouchActions.CURSOR_STICK: return .74f;
+            default: return 0;
         }
-        return Math.max(radius, Math.min(value, extent - radius));
+    }
+
+    private static float clampCenter(float value, int extent, float radius) {
+        return extent < radius * 2f ? extent / 2f : Math.max(radius, Math.min(value, extent - radius));
     }
 
     private int pixels(int dp) {
         return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
+    private int diameter(ControlView button) {
+        return pixels(shownMode == 1 && !button.action.isStick() ? Math.min(button.size, DEFAULT_SIZE) : button.size);
+    }
+
     private final class Drag implements View.OnTouchListener {
         private final ControlView button;
-        private final Consumer<Control> choose;
         private float startX, startY, centerX, centerY;
 
-        Drag(ControlView button, Consumer<Control> choose) {
-            this.button = button;
-            this.choose = choose;
-        }
+        Drag(ControlView button) { this.button = button; }
 
         @Override
         public boolean onTouch(View view, MotionEvent event) {
@@ -276,7 +430,7 @@ final class TouchControls extends FrameLayout {
                     startY = event.getRawY();
                     centerX = button.getTranslationX() + button.getWidth() / 2f;
                     centerY = button.getTranslationY() + button.getHeight() / 2f;
-                    choose.accept(button.control);
+                    select.accept(button);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float radius = pixels(button.size) / 2f;
@@ -297,19 +451,19 @@ final class TouchControls extends FrameLayout {
         }
     }
 
-    private static final class ControlView extends View {
-        final Control control;
+    static final class ControlView extends View {
+        final String id;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final Path icon = new Path();
+        TouchActions.Action action;
         float x, y;
+        float stickX, stickY;
+        int stickPointer = -1;
         int size, opacity;
-        boolean closeInventory;
+        boolean held, touchClick;
 
-        ControlView(Context context, Control control, String label) {
+        ControlView(Context context, String id) {
             super(context);
-            this.control = control;
-            setContentDescription(label);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            this.id = id;
         }
 
         @Override
@@ -326,68 +480,31 @@ final class TouchControls extends FrameLayout {
             paint.setColor(isPressed() ? 0xff444853 : 0xff1a1e27);
             canvas.drawCircle(24, 24, 22, paint);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(control.color);
+            int color = action.code == TouchActions.CURSOR_STICK ? 0xff9edcfe : 0xffe6c875;
+            paint.setColor(isSelected() ? 0xffffe39f : color);
             paint.setStrokeWidth(isSelected() ? 2.6f : 1.4f);
             canvas.drawCircle(24, 24, 21, paint);
-            paint.setStrokeWidth(2.1f);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            drawIcon(canvas);
-            canvas.restore();
-        }
-
-        private void drawIcon(Canvas canvas) {
-            switch (control) {
-                case INVENTORY:
-                    if (closeInventory) {
-                        canvas.drawLine(18, 18, 30, 30, paint);
-                        canvas.drawLine(30, 18, 18, 30, paint);
-                        break;
-                    }
-                    canvas.drawRoundRect(15, 17, 33, 33, 3, 3, paint);
-                    canvas.drawRoundRect(20, 13, 28, 17, 2, 2, paint);
-                    canvas.drawLine(16, 23, 32, 23, paint);
-                    canvas.drawLine(24, 23, 24, 27, paint);
-                    break;
-                case ABILITY:
-                    icon.reset();
-                    icon.moveTo(26, 13);
-                    icon.lineTo(16, 26);
-                    icon.lineTo(23, 26);
-                    icon.lineTo(21, 35);
-                    icon.lineTo(32, 22);
-                    icon.lineTo(25, 22);
-                    icon.close();
-                    canvas.drawPath(icon, paint);
-                    break;
-                case HEALING:
-                    bottle(canvas);
-                    canvas.drawLine(24, 24, 24, 30, paint);
-                    canvas.drawLine(21, 27, 27, 27, paint);
-                    break;
-                case CONCENTRATION:
-                    bottle(canvas);
-                    canvas.drawLine(21, 28, 27, 28, paint);
-                    canvas.drawPoint(25, 24, paint);
-                    break;
-                case MENU:
-                    for (int row = 17; row <= 31; row += 7) {
-                        canvas.drawLine(16, row, 32, row, paint);
-                    }
-                    break;
-                case ZOOM_IN:
-                    canvas.drawLine(24, 16, 24, 32, paint);
-                    canvas.drawLine(16, 24, 32, 24, paint);
-                    break;
-                case ZOOM_OUT:
-                    canvas.drawLine(16, 24, 32, 24, paint);
-                    break;
+            paint.setStyle(Paint.Style.FILL);
+            if (action.isStick()) {
+                canvas.drawCircle(24 + stickX * 15, 24 + stickY * 15, 7, paint);
+                if (stickPointer < 0) {
+                    paint.setColor(0xff1a1e27);
+                    paint.setTextSize(8);
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText(action.caption, 24, 24 - (paint.ascent() + paint.descent()) / 2, paint);
+                }
+                canvas.restore();
+                return;
             }
-        }
-
-        private void bottle(Canvas canvas) {
-            canvas.drawRoundRect(17, 20, 31, 34, 4, 4, paint);
-            canvas.drawRect(21, 14, 27, 20, paint);
+            paint.setColor(0xfff6e8c6);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            paint.setTextSize(15);
+            String caption = action.caption;
+            float width = paint.measureText(caption);
+            if (width > 35) paint.setTextSize(15 * 35 / width);
+            canvas.drawText(caption, 24, 24 - (paint.ascent() + paint.descent()) / 2, paint);
+            canvas.restore();
         }
     }
 }

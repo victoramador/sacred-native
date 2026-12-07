@@ -70,6 +70,8 @@ struct AndroidLaunchSettings {
     int show_fps = -1;
     bool tap_attack = true;
     bool auto_defense = true;
+    bool touch_cursor_only = false;
+    bool touch_sticks = false;
 };
 
 bool read_android_integer(const char* text, int& value) {
@@ -358,6 +360,10 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             android.tap_attack = false;
         } else if (option == "--android-no-auto-defense") {
             android.auto_defense = false;
+        } else if (option == "--android-touch-cursor-only") {
+            android.touch_cursor_only = true;
+        } else if (option == "--android-touch-sticks") {
+            android.touch_sticks = true;
         } else if (option.compare(0, android_pad_option.size(), android_pad_option) == 0) {
             if (!android.pad_bindings.set(std::string_view(option).substr(android_pad_option.size()))) {
                 std::cerr << "Ignoring invalid Android controller binding\n";
@@ -443,6 +449,9 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             return 2;
         }
     }
+#endif
+#ifdef __ANDROID__
+    if (host) host->set_android_cursor_only(android.touch_cursor_only);
 #endif
     if (profile.empty()) {
         profile = sacred::default_profile_path();
@@ -896,19 +905,26 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
         // GAMEPAD : 1 in Settings.cfg (or SACRED_GAMEPAD=1, which wins): play with a game controller (gamepad_play.h).
         std::unique_ptr<sacred::GamepadPlay> gamepad;
-        if (reference_layout && host) {
+        if (host) {
             const char* env = std::getenv("SACRED_GAMEPAD");
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "GAMEPAD");
-            if (!value.empty() && value != "0") {
-                host->enable_gamepad();
+            const bool physical_controller = !value.empty() && value != "0";
+#ifdef __ANDROID__
+            const bool sticks_enabled = physical_controller || android.touch_sticks;
+#else
+            const bool sticks_enabled = reference_layout && physical_controller;
+#endif
+            if (sticks_enabled) {
+                if (physical_controller) host->enable_gamepad();
                 gamepad = std::make_unique<sacred::GamepadPlay>(*host, event, value == "trace",
                                                                 resolution.enabled ? resolution.width : 1024,
                                                                 resolution.enabled ? resolution.height : 768);
 #ifdef __ANDROID__
                 gamepad->set_android_bindings(android.pad_bindings);
+                gamepad->set_android_reference_layout(reference_layout);
 #endif
-                event("GAMEPAD on");
+                if (physical_controller) event("GAMEPAD on");
             }
         }
 
@@ -1134,9 +1150,10 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         draw.observe_present = [&](uint32_t window) {
             ++presents;
             pacing_thread->store(std::this_thread::get_id());
+            bool allow_legacy_movement = true;
 #ifdef __ANDROID__
+            allow_legacy_movement = sacred::sample_android_ui_mode(memory, reference_layout) == 0;
             if (reference_layout) {
-                sacred::sample_android_ui_mode(memory);
                 voice_position_bridge.sample(sacred::active_control(), winsock);
             }
             if (tap_attack) {
@@ -1175,7 +1192,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             }
 
             if (gamepad) {
-                gamepad->present(sacred::active_control());
+                gamepad->present(sacred::active_control(), allow_legacy_movement);
             }
 
             if (town_portal) {

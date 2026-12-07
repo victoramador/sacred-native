@@ -76,9 +76,10 @@ public:
 #ifdef __ANDROID__
     // Called at startup, before the game can present a frame.
     void set_android_bindings(const AndroidPadBindings& bindings) { android_bindings_ = bindings; }
+    void set_android_reference_layout(bool enabled) { reference_layout_ = enabled; }
 #endif
     // At every present of the primary surface, on the guest thread that presents.
-    void present(Control& control);
+    void present(Control& control, bool allow_legacy_movement = true);
     // The 1024x768 inset the runtime shows the menus in (WindowHost client positions go through it).
     void set_inset(bool on, const InsetView& view) {
         ui_.set_inset(on, view);
@@ -129,7 +130,11 @@ private:
     void release(Control& control, uint32_t bit);
     void sync_cursor();
     void pointer_button(int button, bool down);
-    void move_cursor(float x, float y, float speed, float dt);
+    void move_cursor(float x, float y, float speed, float dt, float deadzone);
+#ifdef __ANDROID__
+    void move_android_cursor(const GamepadState& pad, float dt);
+#endif
+    bool reference_layout_ = true;
     void scroll(float y, float dt);
     void world(Control& control, const GamepadState& pad, uint64_t now);
     void fight(Control& control, float dir_x, float dir_y, uint64_t now);

@@ -13,10 +13,10 @@ constexpr uint32_t main_loop_flip_return = 0x0060ea8f;
 // game logic (fades and menus flip from elsewhere): only there do the in-game helpers (auto_pickup.h, gamepad.h) call
 // into the game. The return address lies a fixed, small distance above the import's arguments (flip's frame is 0x8c
 // bytes).
-inline bool main_loop_present(Control& control) {
+inline bool main_loop_present(Control& control, uint32_t flip_return = main_loop_flip_return) {
     const uint32_t esp = control.cpu.r[R_ESP];
     for (uint32_t offset = 0; offset < 0x100; offset += 4) {
-        if (control.memory.load32(esp + offset) == main_loop_flip_return) {
+        if (control.memory.load32(esp + offset) == flip_return) {
             return true;
         }
     }

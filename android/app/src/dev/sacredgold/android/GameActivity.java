@@ -20,7 +20,8 @@ public final class GameActivity extends SDLActivity {
     private static final int REQUEST_MICROPHONE = 106;
     private static final String MICROPHONE_REQUESTED = "voice_microphone_requested";
 
-    private static native boolean sendControl(int action);
+    private static native boolean sendControl(int action, int phase);
+    private static native void sendStick(int stick, float x, float y, boolean active);
     private PrivateGame privateGame;
     private ProximityVoice voice;
     private Button talkButton;
@@ -76,6 +77,12 @@ public final class GameActivity extends SDLActivity {
         if (!AppSettings.autoDefense(this)) {
             arguments.add("--android-no-auto-defense");
         }
+        if (TouchControls.cursorOnly(this)) {
+            arguments.add("--android-touch-cursor-only");
+        }
+        if (TouchControls.hasSticks(this)) {
+            arguments.add("--android-touch-sticks");
+        }
         int volume = AppSettings.gameVolume(this);
         if (volume != 100) {
             arguments.add("--android-game-volume");
@@ -92,7 +99,10 @@ public final class GameActivity extends SDLActivity {
             return;
         }
 
-        TouchControls controls = new TouchControls(this, GameActivity::sendControl, null);
+        ((RelativeLayout) mLayout).setMotionEventSplittingEnabled(true);
+        sendStick(0, 0, 0, false);
+        sendStick(1, 0, 0, false);
+        TouchControls controls = new TouchControls(this, GameActivity::sendControl, GameActivity::sendStick, null);
         RelativeLayout.LayoutParams placement = new RelativeLayout.LayoutParams(
             RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT);
         mLayout.addView(controls, placement);

@@ -169,6 +169,9 @@ public:
     // A key pressed now and released `hold_ms` later by the host loop, whatever the guest does meanwhile: the movie
     // player waits for Esc to come up again without presenting a frame (Sacred.exe 0x6a147c).
     void pad_key_tap(int key, int hold_ms);
+#ifdef __ANDROID__
+    void set_android_cursor_only(bool enabled) { android_cursor_only_ = enabled; }
+#endif
     std::string start_audio();
     void stop_audio();
     uint32_t open_audio(uint32_t frequency, std::string& error);
@@ -245,7 +248,15 @@ private:
     bool android_gamepad_focused_ = true;     // SDL thread
     bool android_gamepad_reset_ = false;      // guarded by mutex_
     uint32_t android_gamepad_pressed_ = 0;    // guarded by mutex_, short button taps since the last frame
-    std::chrono::steady_clock::time_point android_ability_release_{};
+    struct AndroidTouchPress {
+        int fingers;
+        std::chrono::steady_clock::time_point minimum;
+    };
+    void android_control(int action, int phase);
+    void android_control_edge(int action, bool down);
+    void cancel_android_controls();
+    std::map<int, AndroidTouchPress> android_control_presses_; // SDL thread
+    std::atomic_bool android_cursor_only_{false};
     std::chrono::steady_clock::time_point android_touch_minimum_{};
     bool android_touch_release_pending_ = false;
 #endif

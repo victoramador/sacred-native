@@ -24,12 +24,14 @@ constexpr uint32_t mouse_up_vtable = 0x00899248;
 constexpr uint32_t token = layout::hle_end - 0x20000;
 constexpr uint32_t slot_count_offset = 0x15c;
 constexpr uint32_t ui_manager_cell = 0x017eebbc, ui_flags = 0x08, ui_windows_created = 0x08;
+constexpr uint32_t scred1_ui_manager_cell = 0x017edb3c;
 constexpr uint32_t ui_in_game = 0x04, ui_menus_or_cinematic = 0x11;
 constexpr uint32_t inventory_window = 0x84, equipment_window = 0x88;
 constexpr uint32_t window_flags = 0x10, window_x = 0x24, window_y = 0x28, window_size = 0x2c;
 constexpr uint32_t window_visible = 1;
 constexpr uint32_t ui_popup_vector = 0x124, ui_busy_window = 0x144;
 constexpr uint32_t tooltip_vtable = 0x896b3c, popup_answers = 0x217c, answer_size = 0x14;
+constexpr uint32_t scred1_tooltip_vtable = 0x895b3c;
 constexpr float screen_margin = 12.0f;
 constexpr float taskbar_height = 137.0f, inventory_gap = 4.0f;
 constexpr float inventory_reference_bottom = 644.0f, compact_bar_minimum = 0.75f;
@@ -135,11 +137,11 @@ static_assert(inventory_taskbar_scale(900, 776) == inventory_taskbar_scale(768, 
 static_assert(inventory_taskbar_scale(1080, 956) == inventory_taskbar_scale(768, 644));
 static_assert(inventory_taskbar_scale(768, 740) == 0.0f);
 
-uint32_t ui_manager(const Memory& memory, uint32_t bytes) {
-    if (!memory.readable(ui_manager_cell, 4)) {
+uint32_t ui_manager(const Memory& memory, uint32_t bytes, uint32_t cell = ui_manager_cell) {
+    if (!memory.readable(cell, 4)) {
         return 0;
     }
-    const uint32_t ui = memory.load32(ui_manager_cell);
+    const uint32_t ui = memory.load32(cell);
     return memory.readable(ui, bytes) ? ui : 0;
 }
 
@@ -147,8 +149,8 @@ bool visible_window(const Memory& memory, uint32_t window) {
     return memory.readable(window, window_flags + 4) && (memory.load32(window + window_flags) & window_visible);
 }
 
-bool popup_has_answers(const Memory& memory, uint32_t popup) {
-    if (!memory.readable(popup, popup_answers + 4 * answer_size) || memory.load32(popup) != tooltip_vtable) {
+bool popup_has_answers(const Memory& memory, uint32_t popup, uint32_t vtable = tooltip_vtable) {
+    if (!memory.readable(popup, popup_answers + 4 * answer_size) || memory.load32(popup) != vtable) {
         return false;
     }
     for (unsigned index = 0; index < 4; ++index) {
@@ -161,22 +163,23 @@ bool popup_has_answers(const Memory& memory, uint32_t popup) {
     return false;
 }
 
-bool dialog_popup(const Memory& memory, uint32_t manager) {
+bool dialog_popup(const Memory& memory, uint32_t manager, uint32_t vtable) {
     const uint32_t begin = memory.load32(manager + ui_popup_vector), end = memory.load32(manager + ui_popup_vector + 4);
     if (end <= begin || (end - begin) % 4 || end - begin > 256 * 4 || !memory.readable(begin, end - begin)) {
         return false;
     }
     for (uint32_t slot = begin; slot < end; slot += 4) {
         const uint32_t popup = memory.load32(slot);
-        if (visible_window(memory, popup) && popup_has_answers(memory, popup)) {
+        if (visible_window(memory, popup) && popup_has_answers(memory, popup, vtable)) {
             return true;
         }
     }
     return false;
 }
 
-int classify_ui(const Memory& memory) {
-    const uint32_t ui = ui_manager(memory, ui_busy_window + 4);
+int classify_ui(const Memory& memory, bool reference_layout = true) {
+    const uint32_t ui = ui_manager(memory, ui_busy_window + 4,
+                                   reference_layout ? ui_manager_cell : scred1_ui_manager_cell);
     if (!ui) {
         return 2;
     }
@@ -191,7 +194,7 @@ int classify_ui(const Memory& memory) {
             return 2;
         }
     }
-    if (!(flags & 0x100) && dialog_popup(memory, ui)) {
+    if (!(flags & 0x100) && dialog_popup(memory, ui, reference_layout ? tooltip_vtable : scred1_tooltip_vtable)) {
         return 2;
     }
     return visible_window(memory, memory.load32(ui + inventory_window)) ? 1 : 0;
@@ -441,13 +444,14 @@ Java_dev_sacredgold_android_TouchControls_nativeUiMode(JNIEnv*, jclass) {
     return sampled_at && monotonic_ns() - sampled_at < ui_sample_freshness ? jint(sample & 3) : 0;
 }
 
-void sample_android_ui_mode(const Memory& memory) {
-    const int mode = classify_ui(memory);
+int sample_android_ui_mode(const Memory& memory, bool reference_layout) {
+    const int mode = classify_ui(memory, reference_layout);
     const int64_t sample = (monotonic_ns() & ~int64_t{3}) | mode;
     const int previous = int(ui_mode_sample.exchange(sample, std::memory_order_relaxed) & 3);
     if (mode != previous) {
         __android_log_print(ANDROID_LOG_INFO, "SacredNative", "ANDROID_UI_MODE mode=%d", mode);
     }
+    return mode;
 }
 
 void android_ui_window_point(const Memory& memory, uint32_t window, float& x, float& y) {
