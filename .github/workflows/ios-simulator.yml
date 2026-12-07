@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-simulator-arm64-${{ github.ref }}
+  group: ios-simulator-arm64-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
