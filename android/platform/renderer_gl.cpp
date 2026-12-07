@@ -42,7 +42,8 @@ namespace sacred {
 #if defined(SACRED_GLES) && !defined(__ANDROID__)
 // iOS OpenGL ES 3.0 has no glDrawElementsBaseVertex. Use it when the driver exposes it, otherwise
 // rebase the index buffer for that draw.
-void ios_draw_elements(GLsizei count, const void* offset, GLint base) {
+static void ios_draw_elements(GLenum mode, GLsizei count, GLenum type, const void* offset, GLint base,
+                              GLuint& rebased_indices) {
     using DrawBase = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
     static DrawBase draw_base = nullptr;
     static bool resolved = false;
@@ -55,33 +56,47 @@ void ios_draw_elements(GLsizei count, const void* offset, GLint base) {
     }
 
     if (draw_base) {
-        draw_base(GL_TRIANGLES, count, GL_UNSIGNED_INT, offset, base);
+        draw_base(mode, count, type, offset, base);
         return;
     }
 
-    if (base == 0) {
-        glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, offset);
+    if (base == 0 || count == 0) {
+        glDrawElements(mode, count, type, offset);
         return;
     }
 
     GLint element_buffer = 0;
     glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &element_buffer);
     const GLintptr byte_offset = reinterpret_cast<GLintptr>(offset);
-    std::vector<uint32_t> indices(size_t(count));
-    void* mapped = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, byte_offset, GLsizeiptr(count * sizeof(uint32_t)),
-                                    GL_MAP_READ_BIT);
+    const size_t index_size = type == GL_UNSIGNED_SHORT ? sizeof(uint16_t) : sizeof(uint32_t);
+    std::vector<uint32_t> indices(static_cast<size_t>(count));
+    const void* mapped = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, byte_offset, GLsizeiptr(indices.size() * index_size),
+                                          GL_MAP_READ_BIT);
     if (!mapped) {
         throw GuestFault("iOS GLES cannot read the element buffer");
     }
 
-    std::memcpy(indices.data(), mapped, size_t(count) * sizeof(uint32_t));
-    glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER);
+    if (type == GL_UNSIGNED_SHORT) {
+        std::copy_n(static_cast<const uint16_t*>(mapped), count, indices.begin());
+    } else {
+        std::copy_n(static_cast<const uint32_t*>(mapped), count, indices.begin());
+    }
+
+    if (!glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER)) {
+        throw GuestFault("iOS GLES lost the mapped element buffer");
+    }
+
     for (uint32_t& index : indices) {
         index += uint32_t(base);
     }
 
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-    glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, indices.data());
+    if (!rebased_indices) {
+        glGenBuffers(1, &rebased_indices);
+    }
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rebased_indices);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(uint32_t), indices.data(), GL_STREAM_DRAW);
+    glDrawElements(mode, count, GL_UNSIGNED_INT, nullptr);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, GLuint(element_buffer));
 }
 #endif
@@ -194,6 +209,9 @@ class GlRenderer final : public Renderer {
 
     std::map<uint32_t, Surface> surfaces_;
     GLuint program_ = 0, vao_ = 0, vertices_ = 0, indices_ = 0;
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+    GLuint rebased_indices_ = 0;
+#endif
     // The vertices of every DrawItem::mesh share one buffer (the arena) and one vertex array; a mesh is a range of
     // it, drawn with its offset as base vertex. One index buffer of quads serves them all. A range a mesh leaves (it
     // grew, or the mesh was destroyed) is free for the next mesh that fits it; other ranges are taken from the top, and
@@ -692,6 +710,9 @@ public:
         glDeleteSamplers(1, &resample_sampler_);
         glDeleteBuffers(1, &vertices_);
         glDeleteBuffers(1, &indices_);
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+        glDeleteBuffers(1, &rebased_indices_);
+#endif
         glDeleteVertexArrays(1, &vao_);
         if (arena_vao_) {
             glDeleteVertexArrays(1, &arena_vao_);
@@ -1581,7 +1602,8 @@ public:
 #ifdef SACRED_GL_ES
                     for (size_t i = 0; i < range_count; ++i) {
 #if defined(SACRED_GLES) && !defined(__ANDROID__)
-                        ios_draw_elements(multi_counts_[i], multi_offsets_[i], multi_bases_[i]);
+                        ios_draw_elements(GL_TRIANGLES, multi_counts_[i], GL_UNSIGNED_INT, multi_offsets_[i],
+                                          multi_bases_[i], rebased_indices_);
 #else
                         glDrawElementsBaseVertex(GL_TRIANGLES, multi_counts_[i], GL_UNSIGNED_INT, multi_offsets_[i],
                                                  multi_bases_[i]);
@@ -1686,9 +1708,14 @@ public:
                 if (!item.index_count) {
                     glDrawArrays(modes[item.primitive - 1], item.first_vertex, item.vertex_count);
                 } else {
-                    glDrawElementsBaseVertex(
-                        modes[item.primitive - 1], item.index_count, GL_UNSIGNED_SHORT,
-                        reinterpret_cast<const void*>(uintptr_t(item.first_index) * sizeof(uint16_t)), base_vertex);
+                    const auto* offset = reinterpret_cast<const void*>(uintptr_t(item.first_index) * sizeof(uint16_t));
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+                    ios_draw_elements(modes[item.primitive - 1], item.index_count, GL_UNSIGNED_SHORT, offset,
+                                      base_vertex, rebased_indices_);
+#else
+                    glDrawElementsBaseVertex(modes[item.primitive - 1], item.index_count, GL_UNSIGNED_SHORT, offset,
+                                             base_vertex);
+#endif
                 }
             }
         } catch (...) {
