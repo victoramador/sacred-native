@@ -45,7 +45,16 @@ jobs:
           -DCMAKE_OSX_ARCHITECTURES=arm64
           -DSACRED_DEPS_DIR="$RUNNER_TEMP/sacred-deps"
       - name: Build Sacred Native
-        run: cmake --build build/ios-sim --config Debug --target sacred-native
+        run: |
+          set -o pipefail
+          cmake --build build/ios-sim --config Debug --target sacred-native 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E 'error:|fatal error:|ld: |undefined symbol|Undefined symbols' "$RUNNER_TEMP/xcodebuild.log" | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$status"
+          fi
       - name: Boot the simulator and launch the app
         shell: bash
         run: |
