@@ -3,7 +3,6 @@ package dev.sacredgold.android;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -25,20 +24,34 @@ final class ProfileSave {
         return new File(profile, LEGACY);
     }
 
+    /**
+     * Leaves a single save folder named SAVE. The runtime's case-insensitive file lookup faults when the profile holds
+     * both {@code save} and {@code SAVE}, which case-sensitive Android storage allows.
+     */
     static void prepare(File profile) throws IOException {
-        Files.createDirectories(canonical(profile).toPath());
-        File old = legacy(profile);
-        if (!old.isDirectory()) return;
-        File target = canonical(profile);
-        if (samePath(old, target)) return;
-        File[] entries = old.listFiles();
-        if (entries == null) return;
-        for (File entry : entries) {
-            if (!entry.isFile()) continue;
-            File destination = new File(target, entry.getName());
-            if (destination.isFile()) continue;
-            Files.move(entry.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        File target = canonical(profile), old = legacy(profile);
+        if (old.isDirectory() && !target.exists()) {
+            Files.move(old.toPath(), target.toPath());
+            return;
         }
+        Files.createDirectories(target.toPath());
+        if (!old.isDirectory() || Files.isSameFile(old.toPath(), target.toPath())) return;
+        File[] entries = old.listFiles();
+        if (entries == null) throw new IOException("Could not read the legacy save folder.");
+        File parked = null;
+        for (File entry : entries) {
+            File destination = new File(target, entry.getName());
+            if (!destination.exists()) {
+                Files.move(entry.toPath(), destination.toPath());
+                continue;
+            }
+            if (parked == null) {
+                parked = new File(profile.getAbsoluteFile().getParentFile(), "legacy-save/" + System.currentTimeMillis());
+                Files.createDirectories(parked.toPath());
+            }
+            Files.move(entry.toPath(), new File(parked, entry.getName()).toPath());
+        }
+        Files.delete(old.toPath());
     }
 
     /** Every save directory that should be scanned for sync (SAVE preferred when both exist). */
@@ -59,13 +72,5 @@ final class ProfileSave {
     static File writeDirectory(File profile) throws IOException {
         prepare(profile);
         return canonical(profile);
-    }
-
-    private static boolean samePath(File left, File right) throws IOException {
-        try {
-            return left.getCanonicalPath().equalsIgnoreCase(right.getCanonicalPath());
-        } catch (IOException error) {
-            return left.getAbsolutePath().equalsIgnoreCase(right.getAbsolutePath());
-        }
     }
 }
