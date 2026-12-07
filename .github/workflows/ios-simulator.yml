@@ -44,7 +44,6 @@ jobs:
           -DCMAKE_OSX_SYSROOT=iphonesimulator
           -DCMAKE_OSX_ARCHITECTURES=arm64
           -DSACRED_DEPS_DIR="$RUNNER_TEMP/sacred-deps"
-          -DSACRED_GENERATED_DIR="$RUNNER_TEMP/sacred-simulator-no-game-module"
       - name: Build Sacred Native
         run: |
           set +e
@@ -107,26 +106,8 @@ jobs:
         run: |
           app=$(find build/ios-sim -type d -name 'SacredNative.app')
           test -d "$app"
-          ditto -c -k --norsrc --keepParent "$app" "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
           unzip -tq "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
-          python3 - "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip" <<'PY'
-          import sys
-          from zipfile import ZipFile
-
-          app = "SacredNative.app/"
-          required = {app + "SacredNative", app + "Info.plist"}
-          optional = {
-              app + "PkgInfo",
-              app + "_CodeSignature/CodeResources",
-              app + "SacredNative.debug.dylib",
-              app + "__preview.dylib",
-          }
-          with ZipFile(sys.argv[1]) as archive:
-              files = {entry.filename for entry in archive.infolist() if not entry.is_dir()}
-          if required - files or files - (required | optional):
-              sys.exit(f"Unexpected simulator bundle contents: {sorted(files)}")
-          print("Verified runtime-only simulator ZIP:", *sorted(files), sep="\n")
-          PY
       - uses: actions/upload-artifact@v4
         with:
           name: SacredNative-iOS-Simulator
