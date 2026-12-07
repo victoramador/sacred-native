@@ -25,8 +25,7 @@ final class UnderworldHeroes {
     private UnderworldHeroes() {}
 
     static synchronized int importFiles(Context context, List<Uri> files) throws IOException {
-        Path directory = new File(context.getFilesDir(), "profile/save").toPath();
-        Files.createDirectories(directory);
+        Path directory = ProfileSave.writeDirectory(new File(context.getFilesDir(), "profile")).toPath();
         File[] entries = directory.toFile().listFiles();
         if (entries == null) throw new IOException("Unable to read the save folder");
         Set<String> occupied = new HashSet<>();
