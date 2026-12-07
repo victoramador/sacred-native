@@ -38,7 +38,7 @@ iOS OpenGL ES is 3.0. The renderer uses that profile there: bone rows are a floa
 2. Download the **SacredNative-iOS-Simulator** artifact and extract the GitHub download once. Inside is `SacredNative-iOS-Simulator.zip`.
 3. Keep the inner ZIP intact and upload it in the [Appetize dashboard](https://appetize.io/). Launch the iPhone session in your browser. [Appetize's supported iOS build format](https://docs.appetize.io/platform/app-management/uploading-apps/ios)
 
-GitHub Actions uses a standard `macos-15` arm64 runner. Pushing to `ios/bootstrap-xcode` or updating a pull request that changes iOS sources starts the workflow. It installs and launches the app, checks that SDL initializes a renderer, then saves a screenshot and logs under **ios-simulator-diagnostics**.
+GitHub Actions uses a standard `macos-26` arm64 runner. Pushing to `ios/bootstrap-xcode` or updating a pull request that changes iOS sources starts the workflow. It installs and launches the app, checks that SDL initializes a renderer, then saves a screenshot and logs under **ios-simulator-diagnostics**.
 
 The public ZIP contains the runtime alone. Its waiting screen can be tested without commercial files. Playing a campaign requires a separate private configuration with game data and an iOS game module. Browser-based gameplay, importing through Files, and physical-device behavior need separate verification.
 

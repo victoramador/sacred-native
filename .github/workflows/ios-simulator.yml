@@ -14,12 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-simulator-${{ github.event_name }}-${{ github.ref }}
+  group: ios-simulator-arm64-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
