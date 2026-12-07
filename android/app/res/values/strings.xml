@@ -153,6 +153,7 @@
     <string name="control_editor_instruction">Select a button to change its key. Drag to move it.</string>
     <string name="touch_move_stick">Movement joystick</string>
     <string name="touch_cursor_stick">Mouse joystick</string>
+    <string name="touch_auto_ability">Use selected ability</string>
     <string name="touch_add">Add control</string>
     <string name="touch_assign">Assign control</string>
     <string name="touch_remove">Remove control</string>

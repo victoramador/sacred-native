@@ -20,7 +20,8 @@ final class TouchControls extends FrameLayout {
     private static final int MAX_BUTTONS = 24;
     private static final int DEFAULT_SIZE = 52, DEFAULT_OPACITY = 82;
     private static final int STICK_SIZE = 96;
-    private static final int RELEASE = 0, PRESS = 1, TAP = 2, CANCEL = 3;
+    private static final int RELEASE = 0, PRESS = 1, TAP = 2;
+    static final int CANCEL = 3;
     private static final String PREFERENCES = "touch_controls", ORDER = "button_order";
     private static final String CURSOR_ONLY = "cursor_only";
     private static final String DEFAULT_ORDER =
@@ -64,11 +65,12 @@ final class TouchControls extends FrameLayout {
         return preferences(context).getBoolean(CURSOR_ONLY, false);
     }
 
-    static boolean hasSticks(Context context) {
+    static boolean hasGamepadControls(Context context) {
         SharedPreferences saved = preferences(context);
         for (String id : saved.getString(ORDER, DEFAULT_ORDER).split(",")) {
             int action = saved.getInt(id + "_action", 0);
-            if (action == TouchActions.MOVE_STICK || action == TouchActions.CURSOR_STICK) return true;
+            if (action == TouchActions.MOVE_STICK || action == TouchActions.CURSOR_STICK
+                || action == TouchActions.AUTO_ABILITY) return true;
         }
         return false;
     }

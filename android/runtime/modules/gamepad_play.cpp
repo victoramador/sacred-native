@@ -13,6 +13,7 @@
 #include <vector>
 #ifdef __ANDROID__
 #include "../../platform/android_input.h"
+#include "attack_intent.h"
 #endif
 
 namespace sacred {
@@ -453,6 +454,9 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
         const uint64_t now = now_ns();
         const float dt = last_ns_ ? std::clamp(float(now - last_ns_) * 1e-9f, 0.0f, 0.1f) : 0.0f;
         last_ns_ = now;
+#ifdef __ANDROID__
+        if (update_android_ability(control, now, allow_legacy_movement)) return;
+#endif
         GamepadState pad = host_.gamepad_state();
 #ifdef __ANDROID__
         const bool physical_connected = pad.connected;
@@ -1374,16 +1378,18 @@ namespace {
 struct PickEntry {
     uint32_t id;
     float x, y; // centre
+    int16_t width, height;
 };
 
-template <class F> void scan_picks(Memory& memory, F&& visit) {
-    const uint32_t view = world_view(memory);
+template <class F> void scan_picks(Memory& memory, F&& visit, uint32_t engine_address = engine_cell) {
+    const uint32_t view = world_view(memory, engine_address);
     if (!view) {
         return;
     }
 
     const uint32_t begin = memory.load32(view + view_pick_begin), end = memory.load32(view + view_pick_end);
-    if (!begin || end < begin || (end - begin) / pick_entry_size > max_pick_entries) {
+    if (!begin || end < begin || (end - begin) / pick_entry_size > max_pick_entries ||
+        (end - begin) % pick_entry_size || !memory.readable(begin, end - begin)) {
         return;
     }
 
@@ -1398,7 +1404,8 @@ template <class F> void scan_picks(Memory& memory, F&& visit) {
         std::memcpy(&top, raw + 8, 4);
         std::memcpy(&width, raw + 12, 2);
         std::memcpy(&height, raw + 14, 2);
-        if (!visit(PickEntry{id, float(left) + float(width) * 0.5f, float(top) + float(height) * 0.5f})) {
+        if (!visit(PickEntry{id, float(left) + float(width) * 0.5f, float(top) + float(height) * 0.5f,
+                             width, height})) {
             return;
         }
     }
@@ -1412,6 +1419,97 @@ uint32_t creature_of(Control& control, uint32_t manager, uint32_t id) {
                : 0;
 }
 }
+
+#ifdef __ANDROID__
+bool GamepadPlay::find_ability_target(Control& control, Aim& aim, bool& attacking) {
+    Memory& memory = control.memory;
+    const auto& layout = walk_addresses(reference_layout_);
+    const uint32_t actor = controlled(control, layout);
+    const uint32_t manager = memory.load32(layout.manager);
+    if (!actor || !manager || !memory.readable(actor, 0x4dc)) return false;
+
+    const uint32_t actor_id = memory.load32(actor + object_id);
+    const uint32_t session = memory.load32(reference_layout_ ? 0x0182ebe8 : 0x0182db68);
+    const uint32_t hero_id = memory.readable(session, 0x18) ? memory.load32(session + 0x14) : actor_id;
+    const uint32_t cast = reference_layout_ ? dynamic_cast_ : 0x00849741;
+    const uint32_t object_type = reference_layout_ ? object_type_descriptor : 0x008ea648;
+    const uint32_t creature_type = reference_layout_ ? creature_type_descriptor : 0x008ea660;
+    const uint32_t hostile = reference_layout_ ? is_enemy : 0x00548db0;
+    const int32_t actor_x = int32_t(memory.load32(actor + object_x));
+    const int32_t actor_y = int32_t(memory.load32(actor + object_y));
+    const uint32_t layer = memory.load32(actor + creature_layer) & 0xff;
+    double best_distance = 0;
+    scan_picks(memory, [&](const PickEntry& entry) {
+        if (!entry.id || (entry.id & 0x80000000u) || entry.id == actor_id || entry.id == hero_id ||
+            entry.width <= 0 || entry.height <= 0 || entry.x < 0 || entry.y < 0 ||
+            entry.x >= width_ || entry.y >= height_) return true;
+        const uint32_t object = call(control, layout.find_object, thiscall2, {manager, entry.id});
+        const uint32_t creature = object ? call(control, cast, cdecl5, {object, 0, object_type, creature_type, 0}) : 0;
+        if (!creature || !memory.readable(creature, 0x4dc) ||
+            (memory.load32(creature + 0x14) & 0x10) ||
+            (memory.load32(creature + creature_layer) & 0xff) != layer ||
+            !(call(control, hostile, thiscall2, {actor, creature}) & 0xff)) return true;
+
+        const bool current_attacker = attacking_character(memory.load32(creature + 0x150),
+            memory.load32(creature + 0x158), memory.load32(creature + 0x154), hero_id, actor_id);
+        const double x = double(int32_t(memory.load32(creature + object_x))) - actor_x;
+        const double y = double(int32_t(memory.load32(creature + object_y))) - actor_y;
+        const double distance = x * x + y * y;
+        if (!aim.id || (current_attacker && !attacking) || (current_attacker == attacking && distance < best_distance)) {
+            aim = {entry.id, entry.x, entry.y};
+            attacking = current_attacker;
+            best_distance = distance;
+        }
+        return true;
+    }, layout.engine);
+    return aim.id != 0;
+}
+
+bool GamepadPlay::update_android_ability(Control& control, uint64_t now, bool world_ui) {
+    const bool requested = take_android_ability();
+    auto& click = ability_click_;
+    if (!requested && !click.target) return false;
+
+    const bool world_frame = world_ui && !control.transferring() &&
+        main_loop_present(control, reference_layout_ ? main_loop_flip_return : scred1_flip_return);
+    const HostInputState input = host_.input_state();
+    if (click.target) {
+        if (click.release_ns && world_frame && now < click.release_ns) return true;
+        const bool pointer_still_aimed = input.x == click.x && input.y == click.y;
+        if (click.release_ns) {
+            host_.pad_button(3, false);
+        } else if (world_frame && pointer_still_aimed && !(input.buttons & 3u)) {
+            Aim latest;
+            bool attacking = false;
+            if (find_ability_target(control, latest, attacking) && latest.id == click.target) {
+                // Update the cursor if the enemy moved since the previous frame, then dispatch the normal right click.
+                pointer(int(std::lround(latest.x)), int(std::lround(latest.y)));
+                click.x = set_x_;
+                click.y = set_y_;
+                host_.pad_pointer(click.x, click.y);
+                host_.pad_button(3, true);
+                click.release_ns = now + 100'000'000;
+                log_("TOUCH_ABILITY target=" + std::to_string(click.target) +
+                     (click.attacking ? " attacker" : " nearest"));
+                return true;
+            }
+        }
+        if (world_frame && pointer_still_aimed) pointer(click.previous_x, click.previous_y);
+        click = {};
+        return false;
+    }
+
+    if (!world_frame || (input.buttons & 3u)) return false;
+    Aim aim;
+    bool attacking = false;
+    if (!find_ability_target(control, aim, attacking)) return false;
+    if (walking_) stop_walk(control, true);
+    sync_cursor();
+    pointer(int(std::lround(aim.x)), int(std::lround(aim.y)));
+    click = {aim.id, set_x_, set_y_, input.x, input.y, attacking, 0};
+    return true;
+}
+#endif
 
 bool GamepadPlay::locate(Control& control, uint32_t id, Aim& out) {
     bool found = false;

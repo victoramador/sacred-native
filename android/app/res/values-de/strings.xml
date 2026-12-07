@@ -153,6 +153,7 @@
     <string name="control_editor_instruction">Wähle eine Taste aus, um ihre Belegung zu ändern. Ziehe sie, um sie zu verschieben.</string>
     <string name="touch_move_stick">Bewegungsstick</string>
     <string name="touch_cursor_stick">Mausstick</string>
+    <string name="touch_auto_ability">Ausgewählte Kampfkunst einsetzen</string>
     <string name="touch_add">Steuerelement hinzufügen</string>
     <string name="touch_assign">Steuerelement zuweisen</string>
     <string name="touch_remove">Steuerelement entfernen</string>

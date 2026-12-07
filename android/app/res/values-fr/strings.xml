@@ -153,6 +153,7 @@
     <string name="control_editor_instruction">Sélectionnez un bouton pour changer sa touche. Faites-le glisser pour le déplacer.</string>
     <string name="touch_move_stick">Joystick de déplacement</string>
     <string name="touch_cursor_stick">Joystick de la souris</string>
+    <string name="touch_auto_ability">Utiliser la compétence sélectionnée</string>
     <string name="touch_add">Ajouter une commande</string>
     <string name="touch_assign">Attribuer une commande</string>
     <string name="touch_remove">Retirer la commande</string>

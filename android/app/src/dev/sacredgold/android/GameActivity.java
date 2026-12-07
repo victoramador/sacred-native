@@ -80,7 +80,7 @@ public final class GameActivity extends SDLActivity {
         if (TouchControls.cursorOnly(this)) {
             arguments.add("--android-touch-cursor-only");
         }
-        if (TouchControls.hasSticks(this)) {
+        if (TouchControls.hasGamepadControls(this)) {
             arguments.add("--android-touch-sticks");
         }
         int volume = AppSettings.gameVolume(this);
@@ -261,6 +261,7 @@ public final class GameActivity extends SDLActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         updateVoiceState(hasFocus);
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus && mLayout != null) sendControl(TouchActions.AUTO_ABILITY, TouchControls.CANCEL);
     }
 
     @Override

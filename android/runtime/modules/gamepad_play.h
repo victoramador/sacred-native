@@ -133,6 +133,8 @@ private:
     void move_cursor(float x, float y, float speed, float dt, float deadzone);
 #ifdef __ANDROID__
     void move_android_cursor(const GamepadState& pad, float dt);
+    bool update_android_ability(Control& control, uint64_t now, bool world_ui);
+    bool find_ability_target(Control& control, Aim& aim, bool& attacking);
 #endif
     bool reference_layout_ = true;
     void scroll(float y, float dt);
@@ -172,6 +174,13 @@ private:
 #ifdef __ANDROID__
     AndroidPadBindings android_bindings_;
     std::array<bool, 2> pointer_buttons_{};
+    struct AbilityClick {
+        uint32_t target = 0;
+        int x = 0, y = 0, previous_x = 0, previous_y = 0;
+        bool attacking = false;
+        uint64_t release_ns = 0;
+    };
+    AbilityClick ability_click_;
 #endif
 
     // The cursor the sticks move (client pixels) and the position last handed to the host.

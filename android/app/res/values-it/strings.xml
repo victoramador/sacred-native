@@ -153,6 +153,7 @@
     <string name="control_editor_instruction">Seleziona un pulsante per cambiare il tasto. Trascinalo per spostarlo.</string>
     <string name="touch_move_stick">Joystick di movimento</string>
     <string name="touch_cursor_stick">Joystick del mouse</string>
+    <string name="touch_auto_ability">Usa l’abilità selezionata</string>
     <string name="touch_add">Aggiungi comando</string>
     <string name="touch_assign">Assegna comando</string>
     <string name="touch_remove">Rimuovi comando</string>

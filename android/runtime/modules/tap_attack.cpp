@@ -1,4 +1,5 @@
 #include "tap_attack.h"
+#include "attack_intent.h"
 #include "game_frame.h"
 #include "../process/control.h"
 #include <utility>
@@ -32,8 +33,6 @@ constexpr uint32_t creature_talking_or_held = 0x10 | 0x40000;
 constexpr uint32_t creature_selected_victim = 0x154, creature_attack_target = 0x158;
 constexpr uint32_t enemy_test = 0x00548f60;
 constexpr uint32_t action_stand = 0, action_dying = 6, state_idle = 0, state_dead = 9;
-constexpr uint32_t action_melee = 3, action_shoot = 5;
-constexpr uint32_t attack_prepare = 0, attack_animate = 1;
 
 // Calls from the left branch of cEngine's world mouse handler (0x6172c0). 0x617259 is the return
 // inside cEngine::sendOrder. The creature otherwise receives a use order directly for a picked object.
@@ -395,15 +394,9 @@ void TapAttack::observe_attacks(Control& control, uint32_t engine) {
         const uint32_t attacker = object_by_id(memory, attacker_id);
         const uint32_t actions = peek(memory, attacker, creature_action);
         const uint32_t action = actions & 0xffff, phase = actions >> 16;
-        if (action != action_melee && action != action_shoot) continue;
         const uint32_t victim = peek(memory, attacker, creature_attack_target);
-        if (!victim || (victim != hero_id && victim != mount_id) || !alive(memory, attacker)) continue;
-        // Melee phase 1 calls 0x4EA1F0 with the +0x158 victim before the hit or miss. A ranged
-        // action can also put a ground X in +0x158 (0x502903), so it needs the confirmed target ID
-        // in +0x154 as well. Ground-targeted arts keep +0x154 zero in that branch.
-        if ((action == action_melee && phase != attack_animate) ||
-            (action == action_shoot && ((phase != attack_prepare && phase != attack_animate) ||
-             peek(memory, attacker, creature_selected_victim) != victim)) ||
+        if (!attacking_character(actions, victim, peek(memory, attacker, creature_selected_victim),
+                                 hero_id, mount_id) || !alive(memory, attacker) ||
             ((peek(memory, actor, creature_layer) ^ peek(memory, attacker, creature_layer)) & 0xff) ||
             !(control.invoke(enemy_test, event_call, {actor, attacker}).integer & 0xff)) continue;
         defense_ = {attacker, attacker_id, peek(memory, attacker, object_type), actor, map, now};

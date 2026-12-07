@@ -9,6 +9,7 @@ final class TouchActions {
     static final int LEFT_CLICK = 256, RIGHT_CLICK = 257, MIDDLE_CLICK = 258;
     static final int WHEEL_UP = 259, WHEEL_DOWN = 260;
     static final int MOVE_STICK = 261, CURSOR_STICK = 262;
+    static final int AUTO_ABILITY = 263;
     static final int ESC = 27, ENTER = 13, TAB = 9, SPACE = 32;
 
     static final class Action {
@@ -53,6 +54,7 @@ final class TouchActions {
         List<Action> list = new ArrayList<>();
         add(list, MOVE_STICK, "✥", R.string.touch_move_stick);
         add(list, CURSOR_STICK, "↖", R.string.touch_cursor_stick);
+        add(list, AUTO_ABILITY, "✦", R.string.touch_auto_ability);
         add(list, LEFT_CLICK, "LMB", R.string.pad_left_click);
         add(list, RIGHT_CLICK, "RMB", R.string.pad_right_click);
         add(list, MIDDLE_CLICK, "MMB", R.string.touch_middle_click);

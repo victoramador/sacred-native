@@ -4,12 +4,19 @@
 #include <jni.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 
 namespace {
 constexpr uint64_t active_bit = uint64_t{1} << 32;
 std::atomic<uint64_t> sticks[2]{};
+std::atomic<int64_t> ability_request{};
+
+int64_t monotonic_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 uint16_t pack_axis(float value) {
     return uint16_t(int16_t(std::lround(32767 * std::clamp(value, -1.0f, 1.0f))));
@@ -25,6 +32,11 @@ sacred::AndroidStick sacred::android_stick(int index) {
     return {unpack_axis(value), unpack_axis(value >> 16), bool(value & active_bit)};
 }
 
+bool sacred::take_android_ability() {
+    const int64_t requested = ability_request.exchange(0, std::memory_order_relaxed);
+    return requested && monotonic_ns() - requested <= 350'000'000;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_dev_sacredgold_android_GameActivity_sendStick(JNIEnv*, jclass, jint index, jfloat x, jfloat y,
                                                   jboolean active) {
@@ -38,6 +50,16 @@ Java_dev_sacredgold_android_GameActivity_sendStick(JNIEnv*, jclass, jint index, 
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_sacredgold_android_GameActivity_sendControl(JNIEnv*, jclass, jint action, jint phase) {
+    if (action == sacred::android_auto_ability) {
+        const auto edge = sacred::AndroidControlPhase(phase);
+        if (edge == sacred::AndroidControlPhase::Press || edge == sacred::AndroidControlPhase::Tap) {
+            if (!(SDL_WasInit(SDL_INIT_EVENTS) & SDL_INIT_EVENTS)) return JNI_FALSE;
+            ability_request.store(monotonic_ns(), std::memory_order_relaxed);
+        } else if (edge == sacred::AndroidControlPhase::Cancel) {
+            ability_request.store(0, std::memory_order_relaxed);
+        }
+        return JNI_TRUE;
+    }
     if (action <= 0 || action > sacred::android_wheel_down ||
         phase < int(sacred::AndroidControlPhase::Release) || phase > int(sacred::AndroidControlPhase::Cancel) ||
         !(SDL_WasInit(SDL_INIT_EVENTS) & SDL_INIT_EVENTS)) {

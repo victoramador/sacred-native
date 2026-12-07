@@ -3,13 +3,14 @@
 namespace sacred {
 constexpr int android_control_event = 0x53414352;
 
-// Codes below 256 are Windows virtual keys. Keep the mouse codes in sync with TouchActions.java.
+// Codes below 256 are Windows virtual keys. Keep the touch action codes in sync with TouchActions.java.
 enum AndroidControl {
     android_left_click = 256,
     android_right_click,
     android_middle_click,
     android_wheel_up,
     android_wheel_down,
+    android_auto_ability = 263,
 };
 
 enum class AndroidControlPhase {
@@ -25,4 +26,5 @@ struct AndroidStick {
 };
 
 AndroidStick android_stick(int index);
+bool take_android_ability();
 }

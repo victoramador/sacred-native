@@ -153,6 +153,7 @@
     <string name="control_editor_instruction">Selecciona un botón para cambiar su tecla. Arrástralo para moverlo.</string>
     <string name="touch_move_stick">Joystick de movimiento</string>
     <string name="touch_cursor_stick">Joystick del ratón</string>
+    <string name="touch_auto_ability">Usar habilidad seleccionada</string>
     <string name="touch_add">Añadir control</string>
     <string name="touch_assign">Asignar control</string>
     <string name="touch_remove">Quitar control</string>
