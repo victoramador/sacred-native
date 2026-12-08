@@ -2,10 +2,19 @@
 
 This branch builds **SacredNative.app**, the same game runtime used on Android, for the iOS Simulator.
 
-The retail game is not in this repository. On first launch the app opens a fullscreen window and waits. It starts Sacred when both of these files are in the app container:
+The first-run screen has a folder picker and a separate private module picker. Select the complete original SCRED1 2.0.2.58 folder with **Choose SCRED1 folder**, then select **Choose module** and open the matching `libsacred_game.dylib`. **Play** becomes available when both are ready. Imports are copied into the app's private application support directory.
 
-- `Documents/game/Sacred.exe` (your own Sacred Gold installation, plus the DLLs the runtime maps from that folder)
-- `Documents/game-modules/libsacred_game.dylib` (the game module compiled for this iOS runtime)
+## Build your private SCRED1 module on Windows
+
+Install LLVM with Clang, LLD and LLVM nm available on PATH, plus Python and the Darwin C headers supplied with Zig. Use the same Sacred Native revision as the simulator app.
+
+```powershell
+python ios/build_scred1_module.py --assets "D:\Games\Sacred Gold" `
+  --darwin-headers "D:\Tools\zig\lib\libc\include\any-macos-any" `
+  --out "D:\Private\SacredNative"
+```
+
+The script checks your original files and writes `libsacred_game.dylib` for the ARM64 iOS Simulator. Keep it with your own copy. The app archive is built independently and contains only the runtime.
 
 ## Build on macOS
 
@@ -28,7 +37,7 @@ xcrun simctl install "<device-uuid>" build/ios-sim/Debug-iphonesimulator/SacredN
 xcrun simctl launch "<device-uuid>" dev.sacredgold.ios
 ```
 
-Copy a game folder into the simulator container with `xcrun simctl get_app_container booted dev.sacredgold.ios data`.
+Use Files in the simulator to select the original game folder and private module from a document provider accessible to that simulator.
 
 iOS OpenGL ES is 3.0. The renderer uses that profile there: bone rows are a float texture, and base-vertex draws use the extension when the simulator exposes it. Android keeps OpenGL ES 3.2.
 
@@ -38,9 +47,9 @@ iOS OpenGL ES is 3.0. The renderer uses that profile there: bone rows are a floa
 2. Download the **SacredNative-iOS-Simulator** artifact and extract the GitHub download once. Inside is `SacredNative-iOS-Simulator.zip`.
 3. Keep the inner ZIP intact and upload it in the [Appetize dashboard](https://appetize.io/). Launch the iPhone session in your browser. [Appetize's supported iOS build format](https://docs.appetize.io/platform/app-management/uploading-apps/ios)
 
-GitHub Actions uses a standard `macos-26` arm64 runner. Pushing to `ios/bootstrap-xcode` or updating a pull request that changes iOS sources starts the workflow. It installs and launches the app, checks that SDL initializes a renderer, then saves a screenshot and logs under **ios-simulator-diagnostics**.
+GitHub Actions uses a standard `macos-26` arm64 runner. Pushing to `ios/bootstrap-xcode` or updating a pull request that changes iOS sources starts the workflow. It installs and launches the app, checks that the import screen opens, then saves a screenshot and logs under **ios-simulator-diagnostics**.
 
-The public ZIP contains the runtime alone. Its waiting screen can be tested without commercial files. Playing a campaign requires a separate private configuration with game data and an iOS game module. Browser-based gameplay, importing through Files, and physical-device behavior need separate verification.
+Appetize can open the import screen. Its device toolbar accepts media, so gameplay requires a separate document provider or a private simulator session with the files already available in Files. The development module builder targets the simulator.
 
 ## Legal
 
