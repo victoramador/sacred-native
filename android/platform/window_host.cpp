@@ -359,6 +359,12 @@ std::pair<int, int> WindowHost::display_size() {
 
         size = {bounds.w, bounds.h};
     });
+#ifdef __IPHONEOS__
+    // The guest opens in landscape even if UIKit still reports the portrait display during startup.
+    if (size.first < size.second) std::swap(size.first, size.second);
+    size.first = std::max(size.first, 1024);
+    size.second = std::max(size.second, 768);
+#endif
     // A configured game screen larger than the host display still fits the guest desktop; presentation scales it.
     size.first = std::max(size.first, minimum_display_.first.load());
     size.second = std::max(size.second, minimum_display_.second.load());
@@ -376,6 +382,9 @@ std::pair<int, int> WindowHost::fullscreen_size() {
 
         const DisplayInsets insets = display_safe_insets(bounds.x, bounds.y, bounds.w, bounds.h);
         size = {std::max(1, bounds.w - insets.left - insets.right), std::max(1, bounds.h - insets.top - insets.bottom)};
+#ifdef __IPHONEOS__
+        if (size.first < size.second) std::swap(size.first, size.second);
+#endif
         std::fprintf(stderr, "SACRED_DISPLAY_FULLSCREEN number=%d bounds=%dx%d insets=%d,%d,%d,%d size=%dx%d\n",
                      display_ + 1, bounds.w, bounds.h, insets.top, insets.left, insets.bottom, insets.right, size.first,
                      size.second);
