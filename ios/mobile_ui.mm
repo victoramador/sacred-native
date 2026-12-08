@@ -1324,9 +1324,9 @@ enum class Detail { None, OnlineGuide, Bindings };
         }];
     }
     if (sacred_ios_drive_has_backups(storageRoot())) {
-        UIButton* export = action(sacred_ios_text(@"drive_export"), @"IMPORT", ^{ [settings exportDriveBackups]; });
-        export.enabled = !sacred_ios_drive_busy() && !self.importingProfile;
-        [group addArrangedSubview:export];
+        UIButton* backupButton = action(sacred_ios_text(@"drive_export"), @"IMPORT", ^{ [settings exportDriveBackups]; });
+        backupButton.enabled = !sacred_ios_drive_busy() && !self.importingProfile;
+        [group addArrangedSubview:backupButton];
     }
     if (self.replaceModule) {
         void (^replace)(void) = self.replaceModule;
