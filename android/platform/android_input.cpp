@@ -68,10 +68,8 @@ bool sacred::send_touch_control(int action, int phase) {
         }
         return true;
     }
-    const int first = action & sacred::android_control_mask;
-    const int second = action >> sacred::android_control_bits;
-    const bool valid = first > 0 && (second == 0 ? first <= sacred::android_wheel_down
-        : second > 0 && first != second && first <= sacred::android_middle_click && second <= sacred::android_middle_click);
+    const bool valid = (action > 0 && action <= sacred::android_wheel_down) ||
+                       sacred::valid_android_control_combination(action);
     if (!valid ||
         phase < int(sacred::AndroidControlPhase::Release) || phase > int(sacred::AndroidControlPhase::Cancel) ||
         !(SDL_WasInit(SDL_INIT_EVENTS) & SDL_INIT_EVENTS)) {

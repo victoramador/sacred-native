@@ -5,6 +5,7 @@
 #include "../ole/movie_playback.h"
 #include <algorithm>
 #include <chrono>
+#include <charconv>
 #include <cstdlib>
 #include <cmath>
 #include <cstring>
@@ -222,10 +223,25 @@ bool AndroidPadBindings::set(std::string_view binding) {
     });
     if (button == android_buttons.end()) return false;
 
+    const size_t index = size_t(button - android_buttons.begin());
     const auto name = binding.substr(delimiter + 1);
+    constexpr std::string_view prefix = "combine-";
+    if (name.substr(0, prefix.size()) == prefix) {
+        int combination = 0;
+        const auto end = name.data() + name.size();
+        const auto parsed = std::from_chars(name.data() + prefix.size(), end, combination);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || !valid_android_control_combination(combination)) {
+            return false;
+        }
+        actions_[index] = PadAction::unassigned;
+        combinations_[index] = combination;
+        return true;
+    }
+
     for (const PadActionName& choice : android_actions) {
         if (choice.name == name) {
-            actions_[size_t(button - android_buttons.begin())] = choice.action;
+            actions_[index] = choice.action;
+            combinations_[index] = 0;
             return true;
         }
     }
@@ -235,6 +251,16 @@ bool AndroidPadBindings::set(std::string_view binding) {
 
 AndroidPadAction AndroidPadBindings::action(uint32_t button) const {
     return actions_[size_t(bit_index(button))];
+}
+
+int AndroidPadBindings::combination(uint32_t button) const {
+    return combinations_[size_t(bit_index(button))];
+}
+
+bool AndroidPadBindings::uses_control(int action) const {
+    return std::any_of(combinations_.begin(), combinations_.end(), [action](int combination) {
+        return (combination & android_control_mask) == action || (combination >> android_control_bits) == action;
+    });
 }
 
 uint32_t AndroidPadBindings::directions(uint32_t buttons) const {
@@ -329,6 +355,8 @@ GamepadPlay::Context GamepadPlay::context(Memory& memory, const UiView& view) {
 int GamepadPlay::action_for(uint32_t bit, bool layer, const UiView& view) const {
 #ifdef SACRED_MOBILE_INPUT
     (void)layer;
+    if (const int combination = android_bindings_.combination(bit)) return combination;
+    if (!reference_layout_) return none;
     const PadAction binding = android_bindings_.action(bit);
     if (binding != PadAction::standard) return action_for_android_binding(binding, view);
 
@@ -474,19 +502,6 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
             pad.ry = cursor.y;
         }
         pad.connected = pad.connected || move.active || cursor.active;
-        if (!reference_layout_) {
-            if (pad.connected) {
-                sync_cursor();
-                move_android_cursor(pad, dt);
-            }
-            if (allow_legacy_movement && (walking_ || pad.connected) &&
-                main_loop_present(control, scred1_flip_return)) {
-                world(control, pad, now);
-            } else if (!allow_legacy_movement) {
-                walking_ = false;
-            }
-            return;
-        }
 #endif
 #ifdef SACRED_QA
         if (probe_) {
@@ -529,7 +544,23 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
                 pending_.pop_front();
             }
         };
-#ifndef SACRED_MOBILE_INPUT
+#ifdef SACRED_MOBILE_INPUT
+        if (!reference_layout_) {
+            const bool pointer_ready = pending_.empty();
+            update_pointer();
+            if (pointer_ready) {
+                sync_cursor();
+                move_android_cursor(pad, dt);
+            }
+            update_buttons(control, pad.buttons);
+            if (allow_legacy_movement && main_loop_present(control, scred1_flip_return)) {
+                world(control, pad, now);
+            } else if (!allow_legacy_movement) {
+                walking_ = false;
+            }
+            return;
+        }
+#else
         update_pointer();
 #endif
 
@@ -577,10 +608,6 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
         }
 #endif
 
-        suppressed_ &= pad.buttons;
-        const uint32_t buttons = pad.buttons & ~suppressed_;
-        const uint32_t pressed = buttons & ~previous_, released = previous_ & ~buttons;
-        previous_ = buttons;
 #ifdef SACRED_MOBILE_INPUT
         if (pointer_ready) {
             if (context_ == Context::world ||
@@ -597,23 +624,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
         }
 #endif
 
-        for (uint32_t bit = 1; bit < (1u << pad::button_count); bit <<= 1) {
-            if (released & bit) {
-                release(control, bit);
-            }
-        }
-
-        const bool layer = buttons & pad::LT;
-        for (uint32_t bit = 1; bit < (1u << pad::button_count); bit <<= 1) {
-#ifdef SACRED_MOBILE_INPUT
-            if (pressed & bit) {
-#else
-            if ((pressed & bit) &&
-                (bit != pad::LT || (context_ == Context::cursor && view_.scope == UiView::Scope::windows))) {
-#endif
-                press(control, bit, action_for(bit, layer, view_));
-            }
-        }
+        update_buttons(control, pad.buttons);
 
         if (context_ == Context::world) {
             world(control, pad, now);
@@ -624,9 +635,35 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
     }
 }
 
+void GamepadPlay::update_buttons(Control& control, uint32_t buttons) {
+    suppressed_ &= buttons;
+    buttons &= ~suppressed_;
+    const uint32_t pressed = buttons & ~previous_, released = previous_ & ~buttons;
+    previous_ = buttons;
+    for (uint32_t bit = 1; bit < (1u << pad::button_count); bit <<= 1) {
+        if (released & bit) {
+            release(control, bit);
+        }
+    }
+
+    const bool layer = buttons & pad::LT;
+    for (uint32_t bit = 1; bit < (1u << pad::button_count); bit <<= 1) {
+#ifdef SACRED_MOBILE_INPUT
+        if (pressed & bit) {
+#else
+        if ((pressed & bit) &&
+            (bit != pad::LT || (context_ == Context::cursor && view_.scope == UiView::Scope::windows))) {
+#endif
+            press(control, bit, action_for(bit, layer, view_));
+        }
+    }
+}
+
 void GamepadPlay::leave(Control& control) {
 #ifdef SACRED_MOBILE_INPUT
     pending_.clear();
+    for (const int combination : held_combinations_) host_.pad_control(combination, AndroidControlPhase::Cancel);
+    held_combinations_.clear();
     resend_ = false;
     home_due_ = 0;
 #endif
@@ -641,12 +678,12 @@ void GamepadPlay::leave(Control& control) {
 
     if (overview_) {
         overview_ = false;
-        host_.pad_key(vk_tab, false);
+        key(vk_tab, false);
     }
 
     if (walking_) {
 #ifdef SACRED_MOBILE_INPUT
-        stop_walk(control, main_loop_present(control));
+        stop_walk(control, main_loop_present(control, reference_layout_ ? main_loop_flip_return : scred1_flip_return));
 #else
         stop_walk(control, false);
 #endif
@@ -664,9 +701,23 @@ void GamepadPlay::press(Control& control, uint32_t bit, int action) {
     active_[size_t(bit_index(bit))] = action;
 #ifdef SACRED_MOBILE_INPUT
     if (already_held) return; // Several physical buttons can share the same logical action.
+    if (action > android_control_mask) {
+        if (reference_layout_ ? context_ == Context::movie : movie_playing()) {
+            host_.pad_control(action, AndroidControlPhase::Tap);
+            return;
+        }
+        auto send = [this, action] {
+            host_.pad_control(action, AndroidControlPhase::Press);
+            held_combinations_.insert(action);
+        };
+        const int first = action & android_control_mask, second = action >> android_control_bits;
+        if (first >= android_left_click || second >= android_left_click) after_pointer_settles(send);
+        else send();
+        return;
+    }
 #endif
     if (action > 0) {
-        host_.pad_key(action, true);
+        key(action, true);
         return;
     }
 
@@ -677,17 +728,7 @@ void GamepadPlay::press(Control& control, uint32_t bit, int action) {
         if (mouse_holds_[button == 1 ? 0 : 1]++ != 0) {
             break;
         }
-        if (pointer_age_ < 3 || !pending_.empty()) {
-            // The cursor just moved: the press waits until the game has seen it settle there.
-            while (pending_.size() + size_t(pointer_age_) < 3) {
-                pending_.push_back([] {});
-            }
-
-            pending_.push_back([this, button] { pointer_button(button, true); });
-        } else {
-            pointer_button(button, true);
-        }
-
+        after_pointer_settles([this, button] { pointer_button(button, true); });
         break;
     }
     case attack:
@@ -707,7 +748,7 @@ void GamepadPlay::press(Control& control, uint32_t bit, int action) {
         break;
     case overview:
         overview_ = !overview_;
-        host_.pad_key(vk_tab, overview_);
+        key(vk_tab, overview_);
         break;
     case tab_previous:
     case tab_next: {
@@ -739,9 +780,17 @@ void GamepadPlay::release(Control&, uint32_t bit) {
     const int action = std::exchange(active_[size_t(bit_index(bit))], none);
 #ifdef SACRED_MOBILE_INPUT
     if (action == none || std::find(active_.begin(), active_.end(), action) != active_.end()) return;
+    if (action > android_control_mask) {
+        auto send = [this, action] {
+            if (held_combinations_.erase(action)) host_.pad_control(action, AndroidControlPhase::Release);
+        };
+        if (pending_.empty()) send();
+        else pending_.push_back(send);
+        return;
+    }
 #endif
     if (action > 0) {
-        host_.pad_key(action, false);
+        key(action, false);
     } else if (action == left_button || action == right_button) {
         const int button = action == left_button ? 1 : 3;
         unsigned& holds = mouse_holds_[button == 1 ? 0 : 1];
@@ -766,11 +815,36 @@ void GamepadPlay::release(Control&, uint32_t bit) {
 
 }
 
+void GamepadPlay::after_pointer_settles(std::function<void()> press) {
+    if (pointer_age_ >= 3 && pending_.empty()) {
+        press();
+        return;
+    }
+    // Some inventory hit tests still use the previous cursor position.
+    while (pending_.size() + size_t(pointer_age_) < 3) pending_.push_back([] {});
+    pending_.push_back(std::move(press));
+}
+
+void GamepadPlay::key(int action, bool down) {
+#ifdef SACRED_MOBILE_INPUT
+    if (android_bindings_.uses_control(action)) {
+        host_.pad_control(action, down ? AndroidControlPhase::Press : AndroidControlPhase::Cancel);
+        return;
+    }
+#endif
+    host_.pad_key(action, down);
+}
+
 void GamepadPlay::pointer_button(int button, bool down) {
 #ifdef SACRED_MOBILE_INPUT
     bool& sent = pointer_buttons_[button == 1 ? 0 : 1];
     if (sent == down) return;
     sent = down;
+    const int action = button == 1 ? android_left_click : android_right_click;
+    if (android_bindings_.uses_control(action)) {
+        host_.pad_control(action, down ? AndroidControlPhase::Press : AndroidControlPhase::Cancel);
+        return;
+    }
 #endif
     host_.pad_button(button, down);
 }

@@ -16,6 +16,13 @@ enum AndroidControl {
     android_target_attack,
 };
 
+constexpr bool valid_android_control_combination(int action) {
+    if (action < 0) return false;
+    const int first = action & android_control_mask, second = action >> android_control_bits;
+    return first > 0 && second > 0 && first != second &&
+           first <= android_middle_click && second <= android_middle_click;
+}
+
 enum class AndroidTargetAction { None, Ability, Attack };
 
 enum class AndroidControlPhase {
