@@ -803,6 +803,30 @@ index e344c7d..38409f7 100644
  
      // The class of a game object from the exe's RTTI ("cUI_BusyDlg"), "?" if it has none.
      std::string className(const void* object);
+diff --git a/src/bild/ddraw9/device_ground.cpp b/src/bild/ddraw9/device_ground.cpp
+index 5ea2033..7a19218 100644
+--- a/src/bild/ddraw9/device_ground.cpp
++++ b/src/bild/ddraw9/device_ground.cpp
+@@ -143,7 +143,7 @@ namespace DDraw9
+         {
+             return nullptr;
+         }
+-        // Dynamic: tiles are appended as they come into view (D3DLOCK_NOOVERWRITE, never over quads already drawn).
++        // Dynamic: append newly visible tiles or discard the old contents when rebuilding a sector.
+         d9::IDirect3DVertexBuffer9* buffer = nullptr;
+         const HRESULT hr = m_dev->CreateVertexBuffer(capacity * 4 * sizeof(Ground::Vertex),
+             D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY, 0, d9::D3DPOOL_DEFAULT, &buffer, nullptr);
+@@ -167,8 +167,9 @@ namespace DDraw9
+             return true;
+         }
+         const UINT stride = 4 * sizeof(Ground::Vertex);
++        const DWORD flags = first == 0 ? D3DLOCK_DISCARD : D3DLOCK_NOOVERWRITE;
+         void* data = nullptr;
+-        const HRESULT hr = mesh->buffer->Lock(first * stride, count * stride, &data, D3DLOCK_NOOVERWRITE);
++        const HRESULT hr = mesh->buffer->Lock(first * stride, count * stride, &data, flags);
+         if (FAILED(hr) || !data)
+         {
+             logGroundFailure("Lock", hr);
 diff --git a/src/bild/ddraw9/surface.cpp b/src/bild/ddraw9/surface.cpp
 index f74f2e8..9de45d3 100644
 --- a/src/bild/ddraw9/surface.cpp
@@ -1301,6 +1325,78 @@ index cb8ace0..06e5874 100644
      DDraw9::Gpu::setOverlay(&render);
  }
  
+diff --git a/src/bild/perf/file_cache.cpp b/src/bild/perf/file_cache.cpp
+index aa1176d..74e554d 100644
+--- a/src/bild/perf/file_cache.cpp
++++ b/src/bild/perf/file_cache.cpp
+@@ -17,14 +17,19 @@ namespace
+         int rank = 0;       // lower first
+     };
+ 
+-    // Sound samples are read most often while playing, music streams least.
++    // Warm the terrain and character models first, then the combat sound archives.
+     int rankOf(const std::wstring& dir, const std::wstring& name)
+     {
+-        std::wstring lower = name;
+-        std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
+-        if (dir == L"PAK" && lower.rfind(L"sound", 0) == 0) return 0;
+-        if (dir == L"PAK" || dir == L"World") return 1;
+-        return 2;
++        if (dir == L"World" || (dir == L"PAK" &&
++            (_wcsicmp(name.c_str(), L"tiles.pak") == 0 || _wcsicmp(name.c_str(), L"models.pak") == 0)))
++        {
++            return 0;
++        }
++        if (dir == L"PAK")
++        {
++            return _wcsnicmp(name.c_str(), L"sound", 5) == 0 || _wcsicmp(name.c_str(), L"sndProfiles.pak") == 0 ? 1 : 2;
++        }
++        return 3;
+     }
+ 
+     void collect(const std::wstring& root, const std::wstring& dir, std::vector<File>& out)
+@@ -61,7 +66,13 @@ namespace
+         {
+             collect(root, dir, files);
+         }
+-        std::stable_sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.rank < b.rank; });
++        std::stable_sort(files.begin(), files.end(), [](const File& a, const File& b) {
++            if (a.rank != b.rank)
++            {
++                return a.rank < b.rank;
++            }
++            return a.size < b.size;
++        });
+ 
+         MEMORYSTATUSEX mem = {};
+         mem.dwLength = sizeof(mem);
+@@ -79,8 +90,10 @@ namespace
+                 ++skipped;
+                 continue;
+             }
++            // The sequential scan hint recycles the pages behind the read cursor.
++            // Keep normal caching here so Sacred can reuse the warmed pages later.
+             HANDLE h = CreateFileW(f.path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+-                nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
++                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+             if (h == INVALID_HANDLE_VALUE)
+             {
+                 continue;
+diff --git a/src/bild/perf/file_cache.h b/src/bild/perf/file_cache.h
+index 285d119..4fdd630 100644
+--- a/src/bild/perf/file_cache.h
++++ b/src/bild/perf/file_cache.h
+@@ -4,8 +4,8 @@
+ // streams synchronously on the render thread while playing. A read that Windows has to fetch from the drive took a
+ // constant ~8 ms (any size, also with the virus scanner off: the SSD waking from a power-saving state between the
+ // game's occasional reads), a hitch each time. A background thread reads PAK, World and mp3 once at low I/O priority
+-// so they sit in Windows' file cache (sound paks first, at most a quarter of the free memory); the game's own reads
+-// then never reach the drive.
++// so Windows can serve the game's reads from its file cache (terrain, models and sound first, at most a quarter
++// of the free memory).
+ namespace FileCache
+ {
+     void install();
 diff --git a/src/bild/render/atlas.cpp b/src/bild/render/atlas.cpp
 index 2d67eee..7187b22 100644
 --- a/src/bild/render/atlas.cpp
@@ -1326,8 +1422,142 @@ index 2d67eee..7187b22 100644
      if (e.page && e.checkedFrame != frame)
      {
          e.checkedFrame = frame;
+diff --git a/src/bild/render/frame_hooks.cpp b/src/bild/render/frame_hooks.cpp
+index 199fcf3..3fb9cdf 100644
+--- a/src/bild/render/frame_hooks.cpp
++++ b/src/bild/render/frame_hooks.cpp
+@@ -31,6 +31,7 @@
+ #include <windows.h>
+ #include <intrin.h>
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <cstdint>
+ #include <string>
+@@ -88,6 +89,72 @@ namespace
+         return now.QuadPart;
+     }
+ 
++    int64_t qpcFrequency()
++    {
++        static const int64_t frequency = [] {
++            LARGE_INTEGER value;
++            QueryPerformanceFrequency(&value);
++            return value.QuadPart;
++        }();
++        return frequency;
++    }
++
++    void logFrameTiming(bool playing, bool threadChanged)
++    {
++        struct Sample
++        {
++            int64_t last = 0, start = 0, longest = 0;
++            uint32_t frames = 0, over16 = 0, over33 = 0;
++            std::array<uint32_t, 101> milliseconds{};
++
++            unsigned percentile(unsigned percent) const
++            {
++                uint32_t count = 0;
++                for (unsigned index = 0; index < milliseconds.size(); ++index)
++                {
++                    count += milliseconds[index];
++                    if (count * 100 >= frames * percent)
++                    {
++                        return index;
++                    }
++                }
++                return static_cast<unsigned>(milliseconds.size() - 1);
++            }
++        };
++        thread_local Sample sample;
++        if (!playing)
++        {
++            sample.last = 0;
++            return;
++        }
++        const int64_t now = qpcNow();
++        if (sample.last == 0 || threadChanged)
++        {
++            sample = {};
++            sample.start = sample.last = now;
++            return;
++        }
++        const int64_t frequency = qpcFrequency();
++        const int64_t delta = now - sample.last;
++        sample.last = now;
++        sample.longest = std::max(sample.longest, delta);
++        ++sample.frames;
++        sample.over16 += delta * 60 > frequency;
++        sample.over33 += delta * 30 > frequency;
++        const int64_t msCeiling = (delta * 1000 + frequency - 1) / frequency;
++        const auto bucket = static_cast<size_t>(std::min(msCeiling, int64_t{100}));
++        ++sample.milliseconds[bucket];
++        if (now - sample.start >= 10 * frequency)
++        {
++            LOG("Frame timing: {} frames, {:.1f} fps, p95 {} ms, p99 {} ms (1 ms buckets, capped at 100), max {:.2f} ms, "
++                "{} above 16.7 ms, {} above 33.3 ms",
++                sample.frames, double(sample.frames) * frequency / (now - sample.start), sample.percentile(95),
++                sample.percentile(99), double(sample.longest) * 1000.0 / frequency, sample.over16, sample.over33);
++            sample = {};
++            sample.start = sample.last = now;
++        }
++    }
++
+     // The timer the frame waits sleep on. A high-resolution one (Windows 10 1803+) fires within a fraction of a
+     // millisecond whatever the system timer resolution; without it, the system timer is set to its finest interval
+     // (usually 0.5 ms) for a plain one.
+@@ -115,18 +182,21 @@ namespace
+     // Waits for the next frame at `fps`, in place of the game's limiter, which spun on Sleep(0) for the whole wait and
+     // kept a core busy. Sleeps on the timer in 100 ns units, without a final spin: waking a little off costs less
+     // than a busy core. Each frame is due one period after the previous one was due, so the next wait makes up for
+-    // that and the rate averages out exactly; a frame more than a period late restarts the cadence from now instead
+-    // of catching up. Per thread: the menus and the game pace their own loops.
++    // that and the rate averages out exactly. A frame that has already missed its deadline advances immediately and
++    // starts a new cadence. Per thread: the menus and the game pace their own loops.
+     void paceFrame(int fps)
+     {
+-        static const int64_t freq = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f.QuadPart; }();
+         thread_local const HANDLE timer = createFrameTimer();
+         thread_local int64_t due = 0;
++        thread_local int lastFps = 0;
++        const int64_t freq = qpcFrequency();
+         const int64_t period = freq / std::clamp(fps, 1, 1000);
+         const int64_t now = qpcNow();
+-        if (due == 0 || now - due > period)
++        if (fps != lastFps || now >= due + period)
+         {
++            lastFps = fps;
+             due = now;
++            return;
+         }
+         due += period;
+         const int64_t wait = due - now;
+@@ -199,7 +269,8 @@ namespace
+         // Menus flip from the UI thread, the game world from the engine render thread.
+         static DWORD lastThread = 0;
+         const DWORD thread = GetCurrentThreadId();
+-        if (thread != lastThread)
++        const bool threadChanged = thread != lastThread;
++        if (threadChanged)
+         {
+             lastThread = thread;
+             LOG("Frames now presented by thread {}", thread);
+@@ -242,6 +313,12 @@ namespace
+         {
+             D3DStats::onFrame();
+         }
++        if (Config::debug.frameTiming)
++        {
++            const cEngine* engine = g_engine;
++            logFrameTiming(engine && !(engine->flags & (cEngine::loading | cEngine::fadeOut | cEngine::fadeIn |
++                cEngine::black)) && Focus::foreground(), threadChanged);
++        }
+         GrannyAsync::onFrame();
+         GrannyParallel::onFrame();
+         GpuSkin::onFrame();
 diff --git a/src/bild/render/ground_mesh.cpp b/src/bild/render/ground_mesh.cpp
-index 4a5f795..64d0227 100644
+index 4a5f795..8f5d908 100644
 --- a/src/bild/render/ground_mesh.cpp
 +++ b/src/bild/render/ground_mesh.cpp
 @@ -4,6 +4,7 @@
@@ -1338,7 +1568,78 @@ index 4a5f795..64d0227 100644
  #include "settings/config/ddraw.h"
  #include "settings/config/debug.h"
  #include "settings/config/render.h"
-@@ -930,6 +931,11 @@ void GroundMesh::install()
+@@ -95,6 +96,7 @@ namespace
+         SectorId id;
+         uint32_t frame = 0;     // last frame it was used
+         std::vector<Group> groups;
++        std::vector<Group> previousGroups;   // D3D9 allocations available to the next sector rebuild
+         std::vector<TileKey> keys = std::vector<TileKey>(kTilesPerSector);
+         std::vector<uint8_t> built = std::vector<uint8_t>(kTilesPerSector);
+         float minX = 0, minY = 0, maxX = 0, maxY = 0;
+@@ -190,13 +192,31 @@ namespace
+         return Patch::write(site, jump, sizeof(jump));
+     }
+ 
+-    void releaseCache(SectorCache& c)
++    void releaseGroups(std::vector<Group>& groups)
+     {
+-        for (Group& group : c.groups)
++        for (Group& group : groups)
+         {
+             Ground::releaseMesh(group.mesh);
+         }
+-        c.groups.clear();
++        groups.clear();
++    }
++
++    void releaseCache(SectorCache& c, bool reuseBuffers = false)
++    {
++        releaseGroups(c.previousGroups);
++        if (reuseBuffers)
++        {
++            c.groups.swap(c.previousGroups);
++            for (Group& group : c.previousGroups)
++            {
++                group.vertices.clear();
++                group.uploaded = 0;
++            }
++        }
++        else
++        {
++            releaseGroups(c.groups);
++        }
+         std::fill(c.built.begin(), c.built.end(), uint8_t(0));
+         c.any = false;
+     }
+@@ -397,12 +417,22 @@ namespace
+ 
+     Group& group(SectorCache& c, uint16_t pass, int page0, int page1)
+     {
+-        for (Group& gr : c.groups)
++        const auto matches = [=](const Group& group)
+         {
+-            if (gr.pass == pass && gr.page0 == page0 && gr.page1 == page1)
+-            {
+-                return gr;
+-            }
++            return group.pass == pass && group.page0 == page0 && group.page1 == page1;
++        };
++        const auto current = std::find_if(c.groups.begin(), c.groups.end(), matches);
++        if (current != c.groups.end())
++        {
++            return *current;
++        }
++        const auto previous = std::find_if(c.previousGroups.begin(), c.previousGroups.end(), matches);
++        if (previous != c.previousGroups.end())
++        {
++            // Draw groups in the current walk's encounter order, even when reusing their buffers.
++            Group& gr = c.groups.emplace_back(std::move(*previous));
++            c.previousGroups.erase(previous);
++            return gr;
+         }
+         Group& gr = c.groups.emplace_back();
+         gr.pass = pass;
+@@ -930,6 +960,11 @@ void GroundMesh::install()
      {
          return;
      }
@@ -1350,8 +1651,24 @@ index 4a5f795..64d0227 100644
      if (!Config::ddraw.own())
      {
          LOG("Ground mesh: off, it needs [DDraw] Backend=d3d9 or nvrhi");
+@@ -1000,9 +1035,14 @@ void GroundMesh::beginFrame(cWorldView* view, IDirect3DDevice7* device)
+         if (c->stale)
+         {
+             c->stale = false;
+-            releaseCache(*c);
++            releaseCache(*c, Config::ddraw.d3d9);
+             ++g.sectorResets;
+         }
++        else
++        {
++            // Groups not reused during the previous rebuild no longer need to stay resident.
++            releaseGroups(c->previousGroups);
++        }
+     }
+ 
+     // Another map (tile definitions, cell coordinates) or full atlas pages: everything is built again.
 diff --git a/src/bild/settings/SacredBild.ini b/src/bild/settings/SacredBild.ini
-index d3272fc..0fb9d5f 100644
+index d3272fc..5ad4368 100644
 --- a/src/bild/settings/SacredBild.ini
 +++ b/src/bild/settings/SacredBild.ini
 @@ -21,6 +21,8 @@ FpsLimit=60
@@ -1363,8 +1680,17 @@ index d3272fc..0fb9d5f 100644
  ; Direct3D 9 backend: wait for the display's refresh when presenting (1), or show frames right away (0).
  VSync=1
  ; Direct3D 9 backend: frames the CPU may prepare ahead of the GPU. 1 = lowest input latency.
+@@ -160,6 +162,8 @@ MediaFoundation=1
+ [Debug]
+ ; Log draw-call statistics and frame timings once per second to SacredBild.log.
+ D3DStats=0
++; Log frame durations in foreground gameplay every ten seconds without timing individual draw calls.
++FrameTiming=0
+ ; Sample the presenting thread and write SacredBild-profile.txt every 15 seconds.
+ Profiler=0
+ ProfilerIntervalUs=500
 diff --git a/src/bild/settings/config.cpp b/src/bild/settings/config.cpp
-index 0c7643f..3aa5f4b 100644
+index 0c7643f..d5cd92b 100644
 --- a/src/bild/settings/config.cpp
 +++ b/src/bild/settings/config.cpp
 @@ -200,6 +200,7 @@ void ConfigFile::load(const std::wstring& gameDir)
@@ -1393,6 +1719,14 @@ index 0c7643f..3aa5f4b 100644
      Config::controller.deadzone = std::clamp(readInt(ini, L"Controller", L"Deadzone", Config::controller.deadzone), 0, 90);
      Config::controller.cursorSpeed = std::clamp(readInt(ini, L"Controller", L"CursorSpeed", Config::controller.cursorSpeed), 50, 5000);
      Config::controller.moveRadius = std::clamp(readInt(ini, L"Controller", L"MoveRadius", Config::controller.moveRadius), 40, 1000);
+@@ -344,6 +349,7 @@ void ConfigFile::load(const std::wstring& gameDir)
+     Config::controller.radial = readBool(ini, L"Controller", L"Radial", Config::controller.radial);
+     Config::controller.prompts = readBool(ini, L"Controller", L"Prompts", Config::controller.prompts);
+     Config::debug.d3dStats = readInt(ini, L"Debug", L"D3DStats", Config::debug.d3dStats) != 0;
++    Config::debug.frameTiming = readBool(ini, L"Debug", L"FrameTiming", Config::debug.frameTiming);
+     Config::debug.profiler = readInt(ini, L"Debug", L"Profiler", Config::debug.profiler) != 0;
+     Config::debug.profilerIntervalUs = readInt(ini, L"Debug", L"ProfilerIntervalUs", Config::debug.profilerIntervalUs);
+     Config::debug.profilerWorldOnly = readInt(ini, L"Debug", L"ProfilerWorldOnly", Config::debug.profilerWorldOnly) != 0;
 diff --git a/src/bild/settings/config/controller.h b/src/bild/settings/config/controller.h
 index 44fad52..12973fb 100644
 --- a/src/bild/settings/config/controller.h
@@ -1405,6 +1739,18 @@ index 44fad52..12973fb 100644
          int deadzone = 24;          // percent of a stick's travel ignored around its center
          int cursorSpeed = 900;      // cursor speed at full deflection, in 1024x768 pixels per second
          int moveRadius = 160;       // how far ahead of the hero the left stick walks to, screen pixels
+diff --git a/src/bild/settings/config/debug.h b/src/bild/settings/config/debug.h
+index 17caf76..592ce06 100644
+--- a/src/bild/settings/config/debug.h
++++ b/src/bild/settings/config/debug.h
+@@ -6,6 +6,7 @@ namespace Config
+     struct Debug
+     {
+         bool d3dStats = false;         // per-second D3D7 call counts in the log
++        bool frameTiming = false;      // foreground gameplay frame durations, without draw-call instrumentation
+         bool profiler = false;         // sample the render thread, dump hot spots on exit
+         int profilerIntervalUs = 500;
+         bool profilerWorldOnly = false;     // drop the samples from before the world was drawn (start-up, loading)
 diff --git a/src/bild/settings/config/display.h b/src/bild/settings/config/display.h
 index ee896c0..4bf4d31 100644
 --- a/src/bild/settings/config/display.h
