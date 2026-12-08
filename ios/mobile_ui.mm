@@ -9,6 +9,8 @@
 
 #include "mobile_ui.h"
 #include "drive_auth.h"
+#include "drive_save.h"
+#include "private_game.h"
 #include "profile_import.h"
 #include "proximity_voice.h"
 #include "texture_pack.h"
@@ -839,10 +841,12 @@ enum class ProfileImport { Heroes, Language, TexturePack };
 @property(nonatomic) BOOL importingProfile;
 @property(nonatomic) ProfileImport importKind;
 @property(nonatomic, copy) NSString* importLanguage;
+@property(nonatomic, strong) NSURL* exportedBackup;
 - (void)render;
 - (void)chooseDriveConflict;
 - (void)chooseDriveVersion:(NSDictionary*)conflict;
 - (void)confirmDriveVersion:(NSDictionary*)conflict hash:(NSString*)hash;
+- (void)exportDriveBackups;
 @end
 
 @implementation SacredMobileSettings
@@ -866,6 +870,39 @@ enum class ProfileImport { Heroes, Language, TexturePack };
 }
 
 - (void)close:(__unused id)sender { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (void)finishBackupExport {
+    if (self.exportedBackup) {
+        [NSFileManager.defaultManager removeItemAtURL:self.exportedBackup.URLByDeletingLastPathComponent error:nullptr];
+        self.exportedBackup = nil;
+    }
+    self.importingProfile = NO;
+    [self render];
+}
+
+- (void)exportDriveBackups {
+    if (self.importingProfile || sacred_ios_drive_busy()) return;
+    self.importingProfile = YES;
+    [self render];
+    NSURL* root = storageRoot();
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL* archive = sacred_ios_drive_backup_zip(root);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (archive) {
+                self.exportedBackup = archive;
+                UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[archive] asCopy:YES];
+                picker.delegate = self;
+                [self presentViewController:picker animated:YES completion:nil];
+                return;
+            }
+            [self finishBackupExport];
+            UIAlertController* notice = [UIAlertController alertControllerWithTitle:nil message:sacred_ios_text(@"drive_export_error")
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+            [notice addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"close") style:UIAlertActionStyleCancel handler:nil]];
+            [self presentViewController:notice animated:YES completion:nil];
+        });
+    });
+}
 
 - (void)chooseDriveConflict {
     UIAlertController* picker = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"drive_resolve") message:nil
@@ -927,6 +964,7 @@ enum class ProfileImport { Heroes, Language, TexturePack };
 }
 
 - (void)documentPicker:(__unused UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
+    if (self.exportedBackup) { [self finishBackupExport]; return; }
     if (!urls.count || self.importingProfile) return;
     self.importingProfile = YES;
     self.navigationItem.rightBarButtonItem.enabled = NO;
@@ -967,6 +1005,10 @@ enum class ProfileImport { Heroes, Language, TexturePack };
             [self presentViewController:notice animated:YES completion:nil];
         });
     });
+}
+
+- (void)documentPickerWasCancelled:(__unused UIDocumentPickerViewController*)picker {
+    if (self.exportedBackup) [self finishBackupExport];
 }
 
 - (void)render {
@@ -1024,11 +1066,22 @@ enum class ProfileImport { Heroes, Language, TexturePack };
         addMeter(self.form, sacred_ios_text(@"voice_volume"), 0, 100, int(storedInt(@"voice_volume", 100)), ^(int value) {
             [preferences() setInteger:value forKey:@"voice_volume"];
         });
-        addMeter(self.form, sacred_ios_text(@"mic_gain"), 0, 100, int(storedInt(@"mic_gain", 100)), ^(int value) {
+        addMeter(self.form, sacred_ios_text(@"mic_gain"), 0, 200, int(storedInt(@"mic_gain", 100)), ^(int value) {
             [preferences() setInteger:value forKey:@"mic_gain"];
         });
         [self.form addArrangedSubview:label(sacred_ios_text(@"voice_modes_note"))];
     } else if (self.section == 2) {
+        NSString* vpnAddress = sacred_ios_vpn_address();
+        [self.form addArrangedSubview:label(sacred_ios_text(vpnAddress ? @"tailscale_online" : @"tailscale_offline"))];
+        if (vpnAddress) {
+            [self.form addArrangedSubview:label(vpnAddress)];
+            [self.form addArrangedSubview:taskButton(sacred_ios_text(@"copy_address"), ^{
+                UIPasteboard.generalPasteboard.string = vpnAddress;
+            })];
+        }
+        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"join_address"), ^{
+            sacred_ios_configure_join(settings, refresh);
+        })];
         for (NSString* key in @[@"online_guide_local", @"online_guide_remote", @"online_guide_troubleshoot"]) {
             [self.form addArrangedSubview:label(sacred_ios_text(key))];
         }
@@ -1100,6 +1153,9 @@ enum class ProfileImport { Heroes, Language, TexturePack };
                         sacred_ios_drive_connect(settings, storageRoot(), refresh);
                         refresh();
                     })];
+                }
+                if (sacred_ios_drive_has_backups(storageRoot())) {
+                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_export"), ^{ [settings exportDriveBackups]; })];
                 }
             }
         }

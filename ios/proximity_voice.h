@@ -6,6 +6,7 @@
 enum class VoiceMode { Off, PushToTalk, Always };
 
 VoiceMode sacred_ios_voice_mode();
+NSString* sacred_ios_vpn_address();
 bool sacred_ios_voice_enabled();
 bool sacred_ios_voice_ready();
 void sacred_ios_voice_pressed(bool active);

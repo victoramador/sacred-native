@@ -86,9 +86,9 @@ uint32_t vpnLocalAddress() {
     return local;
 }
 
-int setting(NSString* key, int fallback = 100) {
+int setting(NSString* key, int fallback = 100, int maximum = 100) {
     NSUserDefaults* preferences = NSUserDefaults.standardUserDefaults;
-    return [preferences objectForKey:key] ? std::clamp(int([preferences integerForKey:key]), 0, 100) : fallback;
+    return [preferences objectForKey:key] ? std::clamp(int([preferences integerForKey:key]), 0, maximum) : fallback;
 }
 
 class GuestVoice {
@@ -238,7 +238,7 @@ private:
     }
 
     void capture(uint64_t now) {
-        const int gain = setting(@"mic_gain");
+        const int gain = setting(@"mic_gain", 100, 200);
         if (!gain) { stopCapture(); return; }
         if (!in_ && now >= nextCapture_) {
             in_ = openAudio(true);
@@ -249,7 +249,7 @@ private:
         if (SDL_GetQueuedAudioSize(in_) > 5 * sizeof(frame)) SDL_ClearQueuedAudio(in_);
         if (SDL_GetQueuedAudioSize(in_) < sizeof(frame) || SDL_DequeueAudio(in_, frame.data(), sizeof(frame)) != sizeof(frame)) return;
         std::array<uint8_t, samples> encoded{};
-        for (size_t i = 0; i < frame.size(); ++i) encoded[i] = encode(int16_t(int(frame[i]) * gain / 100));
+        for (size_t i = 0; i < frame.size(); ++i) encoded[i] = encode(int16_t(std::clamp(int(frame[i]) * gain / 100, -32768, 32767)));
         send(Audio, encoded.data(), encoded.size());
     }
 
@@ -282,7 +282,12 @@ NSTimer* timer;
 NSUInteger permissionRequest = 0;
 }
 
-VoiceMode sacred_ios_voice_mode() { return VoiceMode(setting(@"voice_mode", 0)); }
+VoiceMode sacred_ios_voice_mode() { return VoiceMode(setting(@"voice_mode", 0, 2)); }
+NSString* sacred_ios_vpn_address() {
+    in_addr address{vpnLocalAddress()};
+    std::array<char, INET_ADDRSTRLEN> text{};
+    return address.s_addr && inet_ntop(AF_INET, &address, text.data(), text.size()) ? @(text.data()) : nil;
+}
 bool sacred_ios_voice_enabled() { return guest.has_value(); }
 bool sacred_ios_voice_ready() { return guest && guest->ready(SDL_GetTicks64()); }
 void sacred_ios_voice_pressed(bool active) { if (guest) guest->pressed = active; }

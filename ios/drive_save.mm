@@ -323,6 +323,26 @@ NSURL* recovery(NSURL* account, NSString* slot, NSString* hash) {
     return [account URLByAppendingPathComponent:name];
 }
 
+NSArray<NSURL*>* recoveryFiles(NSURL* root) {
+    if (!root) return @[];
+    NSFileManager* files = NSFileManager.defaultManager;
+    NSMutableArray* result = [NSMutableArray array];
+    NSURL* state = [root URLByAppendingPathComponent:@"drive-sync" isDirectory:YES];
+    for (NSURL* account in [files contentsOfDirectoryAtURL:state includingPropertiesForKeys:nil options:0 error:nullptr]) {
+        if (!validHash(account.lastPathComponent)) continue;
+        NSURL* directory = [account URLByAppendingPathComponent:@"recovery" isDirectory:YES];
+        NSArray* entries = [files contentsOfDirectoryAtURL:directory
+            includingPropertiesForKeys:@[NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey] options:0 error:nullptr];
+        for (NSURL* file in entries) {
+            if (!matches(file.lastPathComponent, @"^(GAME[0-9]{2}|HERO[0-9]{2}|SAVE[0-9]{2}|GAMEF[0-9])-[0-9a-f]{16}\\.bak$")) continue;
+            NSNumber* regular = nil, *symlink = nil;
+            if ([file getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nullptr] && regular.boolValue &&
+                [file getResourceValue:&symlink forKey:NSURLIsSymbolicLinkKey error:nullptr] && !symlink.boolValue) [result addObject:file];
+        }
+    }
+    return result;
+}
+
 NSDictionary* revision(NSString* slot, NSString* hash, NSInteger number, NSString* parent, NSArray* parents) {
     if (number > maxRevision || parents.count > maxMergedParents + 1) fail("Drive version history is too large");
     return @{@"slot": slot, @"hash": hash, @"rev": @(number), @"parent": parent, @"parents": parents,
@@ -417,4 +437,33 @@ NSDictionary* sacred_ios_drive_resolve(NSString* token, NSURL* root, NSDictionar
     } catch (const std::exception&) {
         return nil;
     }
+}
+
+bool sacred_ios_drive_has_backups(NSURL* root) { return recoveryFiles(root).count != 0; }
+
+NSURL* sacred_ios_drive_backup_zip(NSURL* root) {
+    NSArray<NSURL*>* backups = recoveryFiles(root);
+    if (!backups.count) return nil;
+    NSFileManager* files = NSFileManager.defaultManager;
+    NSURL* temporary = [files.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+    NSURL* staging = [temporary URLByAppendingPathComponent:@"Sacred Gold Save Backups" isDirectory:YES];
+    auto remove = [&] { [files removeItemAtURL:temporary error:nullptr]; };
+    if (![files createDirectoryAtURL:staging withIntermediateDirectories:YES attributes:nil error:nullptr]) return nil;
+    for (NSURL* backup in backups) {
+        NSString* account = backup.URLByDeletingLastPathComponent.URLByDeletingLastPathComponent.lastPathComponent;
+        NSURL* folder = [staging URLByAppendingPathComponent:account isDirectory:YES];
+        if (![files createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nullptr] ||
+            ![files copyItemAtURL:backup toURL:[folder URLByAppendingPathComponent:backup.lastPathComponent] error:nullptr]) {
+            remove();
+            return nil;
+        }
+    }
+    NSURL* zip = [temporary URLByAppendingPathComponent:@"Sacred-Gold-save-backups.zip"];
+    __block BOOL copied = NO;
+    NSFileCoordinator* coordinator = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
+    [coordinator coordinateReadingItemAtURL:staging options:NSFileCoordinatorReadingForUploading error:nullptr
+                                 byAccessor:^(NSURL* archive) { copied = [files copyItemAtURL:archive toURL:zip error:nullptr]; }];
+    if (!copied) { remove(); return nil; }
+    [files removeItemAtURL:staging error:nullptr];
+    return zip;
 }

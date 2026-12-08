@@ -92,15 +92,31 @@ void message(UIViewController* presenter, NSString* text) {
     [presenter presentViewController:alert animated:YES completion:nil];
 }
 
-void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port, NSString* code, bool (^launch)(void)) {
+void rememberConnection(NSString* host, uint16_t port, NSUInteger difficulty) {
+    NSUserDefaults* preferences = NSUserDefaults.standardUserDefaults;
+    [preferences setObject:host forKey:@"private_game_host"];
+    [preferences setInteger:port forKey:@"private_game_port"];
+    [preferences setInteger:difficulty forKey:@"private_game_difficulty"];
+}
+
+void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port, NSString* code,
+                      bool (^launch)(void), void (^saved)(void)) {
     UIAlertController* choice = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"server_difficulty")
-                                                                   message:sacred_ios_text(@"game_join_hint")
+                                                                   message:launch ? sacred_ios_text(@"game_join_hint") : nil
                                                             preferredStyle:UIAlertControllerStyleAlert];
     NSArray<NSString*>* keys = @[@"difficulty_bronze", @"difficulty_silver", @"difficulty_gold",
                                 @"difficulty_platinum", @"difficulty_niobium"];
+    const NSInteger remembered = [NSUserDefaults.standardUserDefaults integerForKey:@"private_game_difficulty"];
     for (NSUInteger index = 0; index < keys.count; ++index) {
-        [choice addAction:[UIAlertAction actionWithTitle:sacred_ios_text(keys[index]) style:UIAlertActionStyleDefault
+        NSString* label = sacred_ios_text(keys[index]);
+        if (NSInteger(index) == remembered) label = [@"✓ " stringByAppendingString:label];
+        [choice addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault
                                                   handler:^(__unused UIAlertAction* action) {
+            if (!launch) {
+                rememberConnection(host, port, index);
+                if (saved) saved();
+                return;
+            }
             NSString* name = sacred_ios_text(@"private_game_name");
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                 const in_addr address = resolve(host);
@@ -111,9 +127,7 @@ void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port
                         return;
                     }
                     if (!launch()) return;
-                    NSUserDefaults* preferences = NSUserDefaults.standardUserDefaults;
-                    [preferences setObject:host forKey:@"private_game_host"];
-                    [preferences setInteger:port forKey:@"private_game_port"];
+                    rememberConnection(host, port, index);
                     startAnnouncing(packet);
                     if (code.length) sacred_ios_start_voice(ntohl(address.s_addr), port, code);
                 });
@@ -123,9 +137,8 @@ void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port
     [choice addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
     [presenter presentViewController:choice animated:YES completion:nil];
 }
-}
 
-void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
+void addressDialog(UIViewController* presenter, bool (^launch)(void), void (^saved)(void)) {
     NSUserDefaults* preferences = NSUserDefaults.standardUserDefaults;
     UIAlertController* prompt = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"join_address") message:nil
                                                               preferredStyle:UIAlertControllerStyleAlert];
@@ -142,7 +155,7 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
         field.text = [NSString stringWithFormat:@"%ld", static_cast<long>(remembered > 0 ? remembered : defaultPort)];
         field.keyboardType = UIKeyboardTypeNumberPad;
     }];
-    if (sacred_ios_voice_mode() != VoiceMode::Off) {
+    if (launch && sacred_ios_voice_mode() != VoiceMode::Off) {
         [prompt addTextFieldWithConfigurationHandler:^(UITextField* field) {
             field.placeholder = sacred_ios_text(@"voice_code_hint");
             field.secureTextEntry = YES;
@@ -151,7 +164,7 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
         }];
     }
     __weak UIAlertController* weakPrompt = prompt;
-    [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"enter") style:UIAlertActionStyleDefault
+    [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(launch ? @"enter" : @"save_connection") style:UIAlertActionStyleDefault
                                                handler:^(__unused UIAlertAction* action) {
         NSArray<UITextField*>* fields = weakPrompt.textFields;
         NSString* host = [fields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -170,12 +183,17 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
                                                    options:NSRegularExpressionSearch].location != NSNotFound)) {
             message(presenter, sacred_ios_text(@"voice_code_invalid"));
         } else {
-            chooseDifficulty(presenter, host, static_cast<uint16_t>(port), code, launch);
+            chooseDifficulty(presenter, host, static_cast<uint16_t>(port), code, launch, saved);
         }
     }]];
     [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
     [presenter presentViewController:prompt animated:YES completion:nil];
 }
+}
+
+void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) { addressDialog(presenter, launch, nil); }
+
+void sacred_ios_configure_join(UIViewController* presenter, void (^saved)(void)) { addressDialog(presenter, nil, saved); }
 
 void sacred_ios_stop_private_game() {
     if (announcer) dispatch_source_cancel(announcer);
