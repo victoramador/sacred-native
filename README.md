@@ -4,7 +4,7 @@
 
 Play your own copy of **Sacred Gold 2.28** on Windows or ARM64 Android. Sacred Native adds display and control settings, local and private multiplayer, proximity voice chat, and optional cross-device save sync.
 
-[Download for Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Download Android 1.3](https://github.com/victoramador/sacred-native/releases/download/v1.3/SacredNative-Android-arm64.apk) · [Installation](#installation) · [Multiplayer](#multiplayer) · [Proximity voice chat](#proximity-voice-chat) · [Google Drive](#google-drive-save-sync) · [Display and controls](#display-textures-and-controls) · [Source and builds](#source-and-builds)
+[Download for Windows](https://github.com/victoramador/sacred-native/releases/download/v0.16-windows/SacredGold-Windows.zip) · [Download Android 1.3](https://github.com/victoramador/sacred-native/releases/download/v1.3/SacredNative-Android-arm64.apk) · [Installation](#installation) · [Multiplayer](#multiplayer) · [Proximity voice chat](#proximity-voice-chat) · [Google Drive](#google-drive-save-sync) · [Display and controls](#display-textures-and-controls) · [Source and builds](#source-and-builds)
 
 ## Installation
 
@@ -14,7 +14,7 @@ Each player needs their own compatible installation. Use the folder that contain
 
 ![Windows setup. Extract the ZIP, select your original installation, and click Play.](docs/img/instalacion.svg)
 
-1. [Download SacredGold-Windows.zip](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) and extract all files.
+1. [Download SacredGold-Windows.zip](https://github.com/victoramador/sacred-native/releases/download/v0.16-windows/SacredGold-Windows.zip) and extract all files.
 2. Open **SacredGold-Launcher-PC.exe**. It requires 64-bit Windows with .NET Framework 4.8.
 3. In **Game**, select your original Sacred Gold 2.28 installation and click **Play**. The launcher starts your game's executable. Use your edition's normal disc or store client if it requires one.
 4. For additional resolutions, HD textures, or controller remapping, install the optional add-on from **SacredBild-PC.zip**. [Add-on instructions](windows/launcher/SacredBild-PC.md)
