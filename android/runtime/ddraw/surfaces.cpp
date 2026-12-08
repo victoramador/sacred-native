@@ -43,7 +43,7 @@ std::array<uint32_t, 8> format(PixelFormat pixel) {
     return {32, 0x40u | (value.alpha ? 1u : 0u), 0, value.bits, value.red, value.green, value.blue, value.alpha};
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 uint64_t extra_texture_bytes(uint32_t width, uint32_t height, unsigned scale) {
     if (scale <= 1) {
         return 0;
@@ -228,7 +228,7 @@ uint32_t DirectDraw::release_surface(uint32_t pointer) {
     if (value.gpu) {
         host_->retire_surface(value.window, pointer);
     }
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     replacement_gpu_bytes_ -= extra_texture_bytes(value.image.width, value.image.height, value.replaced);
 #endif
 
@@ -387,7 +387,7 @@ bool DirectDraw::replace_texture(uint32_t pointer, bool* identify) {
     }
 
     if (auto replacement = pack_->ready(hash, &value.image)) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         // Keep cached 3x and larger replacements on the same per-frame budget as freshly decoded ones.
         if (replacement->width > uint64_t(value.image.width) * 2 ||
             replacement->height > uint64_t(value.image.height) * 2) {
@@ -421,14 +421,19 @@ bool DirectDraw::apply_replacement(uint32_t pointer, uint64_t hash, std::shared_
         return false;
     }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     const uint64_t used = replacement_gpu_bytes_ - extra_texture_bytes(value.image.width, value.image.height,
                                                                        value.replaced);
     const uint64_t extra = extra_texture_bytes(value.image.width, value.image.height, k);
     if (extra > replacement_gpu_budget - used) {
         if (!replacement_budget_reported_) {
+#ifdef __ANDROID__
             __android_log_print(ANDROID_LOG_INFO, "SacredPerf", "Texture GPU budget reached (%llu MiB)",
                                 static_cast<unsigned long long>(replacement_gpu_budget >> 20));
+#else
+            std::fprintf(stderr, "Texture GPU budget reached (%llu MiB)\n",
+                         static_cast<unsigned long long>(replacement_gpu_budget >> 20));
+#endif
             replacement_budget_reported_ = true;
         }
 
@@ -476,7 +481,7 @@ void DirectDraw::revert_texture(uint32_t pointer) {
     host_->render_posted(value.window, [pointer, rgba = unpack(value.image)](Renderer& renderer) {
         renderer.replace(pointer, 1, rgba);
     });
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     replacement_gpu_bytes_ -= extra_texture_bytes(value.image.width, value.image.height, value.replaced);
 #endif
     value.replaced = 0;
@@ -595,7 +600,7 @@ void DirectDraw::hd_present() {
             continue;
         }
 
-#ifndef __ANDROID__
+#ifndef SACRED_MOBILE_INPUT
         const uint64_t pixels = uint64_t(found->second.image.width) * found->second.image.height;
         if (budget != replacement_budget_pixels && pixels > budget) {
             break; // the rest next frame; the first one always goes, however large
@@ -612,7 +617,7 @@ void DirectDraw::hd_present() {
             continue;
         }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         const uint64_t pixels = uint64_t(replacement->width) * replacement->height;
         if (budget != replacement_budget_pixels && pixels > budget) {
             break; // make room for an indivisible large upload on the next frame

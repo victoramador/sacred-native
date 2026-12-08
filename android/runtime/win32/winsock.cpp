@@ -8,6 +8,9 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#if defined(SACRED_MOBILE_INPUT) && defined(__APPLE__)
+#include <netinet/tcp_fsm.h>
+#endif
 #include <sys/ioctl.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -148,7 +151,7 @@ int Winsock::host(uint32_t socket) {
     return it == sockets_.end() ? -1 : it->second;
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 bool Winsock::has_connected_ipv4_peer(uint32_t address, uint16_t port) {
     const std::lock_guard<std::mutex> lock(sockets_mutex_);
     for (const auto& entry : sockets_) {
@@ -161,11 +164,19 @@ bool Winsock::has_connected_ipv4_peer(uint32_t address, uint16_t port) {
         }
 
         // A TCP peer address can still be available after the connection starts closing.
+#ifdef __APPLE__
+        tcp_connection_info info{};
+        length = sizeof(info);
+        if (::getsockopt(fd, IPPROTO_TCP, TCP_CONNECTION_INFO, &info, &length) == 0 && info.tcpi_state == TCPS_ESTABLISHED) {
+            return true;
+        }
+#else
         tcp_info info{};
         length = sizeof(info);
         if (::getsockopt(fd, IPPROTO_TCP, TCP_INFO, &info, &length) == 0 && info.tcpi_state == TCP_ESTABLISHED) {
             return true;
         }
+#endif
     }
     return false;
 }

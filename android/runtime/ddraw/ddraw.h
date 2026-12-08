@@ -144,7 +144,7 @@ private:
     std::array<float, 4> backdrop_shade_shown_{0, 0, 0, 1}; // the shade of the last present, for its repeat present
     std::unique_ptr<TextureDump> dump_;
     HdStats hd_stats_, hd_reported_;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     // Measure uploads at their actual size and bound the extra GPU storage of live replacements.
     static constexpr uint64_t replacement_budget_pixels = 2 * 1024 * 1024;
     static constexpr uint64_t replacement_gpu_budget = 192ull << 20;

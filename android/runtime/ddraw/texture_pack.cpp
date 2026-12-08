@@ -364,7 +364,7 @@ TexturePack::TexturePack(const std::string& directory, bool background, size_t c
         // render threads their cores.
         const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
         unsigned count = upscale_ ? std::clamp(cores > 3 ? cores - 2 : 1u, 1u, 3u) : 1u;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         // A 4x upscale has up to four times the scratch space of a 2x upscale.
         if (upscale_ > 2 || !paths_.empty()) {
             count = 1;
@@ -424,7 +424,7 @@ std::shared_ptr<const TextureReplacement> TexturePack::decode(const Job& job) {
         return nullptr;
     }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     const uint32_t max_side = std::min(texture_png_max_side, job.max_side);
     const size_t max_bytes = std::min(cache_bytes_, size_t(64) << 20);
     const unsigned scale = texture_upscale_fit(job.width, job.height, upscale_, max_side, max_bytes);
@@ -436,7 +436,7 @@ std::shared_ptr<const TextureReplacement> TexturePack::decode(const Job& job) {
     bool valid = false;
     try {
         if (from_file) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             valid = read_texture_image(path->second, *image, max_side, max_bytes, job.width, job.height);
 #else
             valid = texture_png_read(path->second, *image);

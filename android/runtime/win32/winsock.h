@@ -11,7 +11,7 @@ class Winsock {
 public:
     Winsock(Control& control, const Loader& loader) : control_(control), loader_(loader) {}
     void bind();
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     // Inspect the client's existing TCP sockets. The address is packed most-significant octet first.
     bool has_connected_ipv4_peer(uint32_t address, uint16_t port);
 #endif
