@@ -1,6 +1,6 @@
 # Windows
 
-[Download the ready-to-use launcher](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Installation](../README.md#windows)
+[Download the ready-to-use launcher](https://github.com/victoramador/sacred-native/releases/download/v0.16-windows/SacredGold-Windows.zip) · [Installation](../README.md#windows)
 
 Open PowerShell at the repository root on 64-bit Windows with .NET Framework 4.8. The script builds `SacredGold-Launcher-PC.exe` and `SacredVoice.exe` and writes `build/public-release/SacredGold-Windows.zip`.
 

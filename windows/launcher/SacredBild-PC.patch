@@ -115,7 +115,7 @@ index 0000000..50f4007
 +    };
 +}
 diff --git a/src/bild/controller/controller.cpp b/src/bild/controller/controller.cpp
-index 0b350ae..9656faf 100644
+index 0b350ae..c6c0c0d 100644
 --- a/src/bild/controller/controller.cpp
 +++ b/src/bild/controller/controller.cpp
 @@ -11,6 +11,7 @@
@@ -286,7 +286,7 @@ index 0b350ae..9656faf 100644
          else if (!aDown)
          {
              Inject::button(VK_LBUTTON, false);
-+            if (dual && (buttonPresses & Gamepad::R3))
++            if (dual && (buttonPresses & Gamepad::R3) && !(g_buttonRemap.mask() & Gamepad::R3))
 +            {
 +                const POINT pointer = unpack(g_cursor.load(std::memory_order_relaxed));
 +                Inject::clickAt(VK_LBUTTON, pointer.x, pointer.y);
