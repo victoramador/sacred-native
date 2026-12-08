@@ -80,6 +80,13 @@ jobs:
           test -d "$app"
           logs="$RUNNER_TEMP/ios-smoke"
           mkdir -p "$logs"
+          xcrun nm -gjU "$app/SacredNative" > "$RUNNER_TEMP/runtime-symbols.txt"
+          for helper in _recomp_cpuid _recomp_direct_target _recomp_yield _x87_binary_soft; do
+            if ! grep -Fxq "$helper" "$RUNNER_TEMP/runtime-symbols.txt"; then
+              echo "::error::Simulator runtime is missing the dynamic module helper $helper"
+              exit 1
+            fi
+          done
           xcodebuild -version | tee "$logs/xcode.txt"
           xcrun simctl list --json devices available > "$logs/devices.json"
           uuid=$(python3 - "$logs/devices.json" <<'PY'

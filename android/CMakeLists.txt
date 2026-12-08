@@ -200,6 +200,8 @@ if(SACRED_BUILD_GAME)
     target_compile_options(sacred-native PRIVATE -Wall -Wextra -Werror -O1 -g1)
     if(SACRED_HOST_IOS)
         target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}")
+        # A privately built game module resolves these helpers via dyld after the app has launched.
+        target_link_options(sacred-native PRIVATE "LINKER:-export_dynamic")
         set_target_properties(sacred-native PROPERTIES
             OBJCXX_STANDARD 17
             OBJCXX_STANDARD_REQUIRED YES
@@ -208,6 +210,7 @@ if(SACRED_BUILD_GAME)
             MACOSX_BUNDLE_INFO_PLIST "${SACRED_IOS_PLIST}"
             XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "dev.sacredgold.ios"
             XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
+            XCODE_ATTRIBUTE_DEAD_CODE_STRIPPING "NO"
             XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
             XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY ""
             XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
