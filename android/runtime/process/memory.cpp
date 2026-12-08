@@ -207,10 +207,11 @@ uint32_t Heap::allocate_pages(uint32_t bytes) {
             continue;
         }
 
-        memory_.reserve(base, length, "heap");
-        memory_.commit(base, length, Read | Write, "heap");
-        blocks_.emplace(base, length);
-        return base;
+        const auto address = static_cast<uint32_t>(base);
+        memory_.reserve(address, length, "heap");
+        memory_.commit(address, length, Read | Write, "heap");
+        blocks_.emplace(address, length);
+        return address;
     }
 
     uint64_t used = 0;
@@ -306,7 +307,7 @@ Thread::Thread(Memory& memory, uint32_t id, const std::vector<TlsTemplate>& temp
                 throw GuestFault("Guest static TLS exceeds thread allocation");
             }
 
-            const uint32_t block = tls_vector + offset;
+            const uint32_t block = tls_vector + static_cast<uint32_t>(offset);
             memory_.store32(tls_vector + t.index * 4, block);
             memory_.write(block, t.bytes.data(), t.bytes.size());
             offset += length;

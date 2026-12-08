@@ -1,0 +1,56 @@
+# Sacred Native — iOS
+
+This branch builds **SacredNative.app**, the same game runtime used on Android, for the iOS Simulator.
+
+The first-run screen has a folder picker and a separate private module picker. Select the complete original SCRED1 2.0.2.58 folder with **Choose SCRED1 folder**, then select **Choose module** and open the matching `libsacred_game.dylib`. **Play** becomes available when both are ready. Imports are copied into the app's private application support directory.
+
+## Build your private SCRED1 module on Windows
+
+Install LLVM with Clang, LLD and LLVM nm available on PATH, plus Python and the Darwin C headers supplied with Zig. Use the same Sacred Native revision as the simulator app.
+
+```powershell
+python ios/build_scred1_module.py --assets "D:\Games\Sacred Gold" `
+  --darwin-headers "D:\Tools\zig\lib\libc\include\any-macos-any" `
+  --out "D:\Private\SacredNative"
+```
+
+The script checks your original files and writes `libsacred_game.dylib` for the ARM64 iOS Simulator. Keep it with your own copy. The app archive is built independently and contains only the runtime.
+
+## Build on macOS
+
+```bash
+# SDL2 2.32.10 and FreeType 2.13.3 extracted next to each other.
+cmake -S ios -B build/ios-sim -G Xcode \
+  -DCMAKE_SYSTEM_NAME=iOS \
+  -DCMAKE_OSX_SYSROOT=iphonesimulator \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DSACRED_DEPS_DIR="$PWD/deps"
+
+cmake --build build/ios-sim --config Debug --target sacred-native
+```
+
+Launch the produced `SacredNative.app` on an iPhone simulator:
+
+```bash
+xcrun simctl boot "<device-uuid>"
+xcrun simctl install "<device-uuid>" build/ios-sim/Debug-iphonesimulator/SacredNative.app
+xcrun simctl launch "<device-uuid>" dev.sacredgold.ios
+```
+
+Use Files in the simulator to select the original game folder and private module from a document provider accessible to that simulator.
+
+iOS OpenGL ES is 3.0. The renderer uses that profile there: bone rows are a float texture, and base-vertex draws use the extension when the simulator exposes it. Android keeps OpenGL ES 3.2.
+
+## Test from Windows
+
+1. Open a successful run of [the iOS simulator workflow](https://github.com/victoramador/sacred-native/actions/workflows/ios-simulator.yml).
+2. Download the **SacredNative-iOS-Simulator** artifact and extract the GitHub download once. Inside is `SacredNative-iOS-Simulator.zip`.
+3. Keep the inner ZIP intact and upload it in the [Appetize dashboard](https://appetize.io/). Launch the iPhone session in your browser. [Appetize's supported iOS build format](https://docs.appetize.io/platform/app-management/uploading-apps/ios)
+
+GitHub Actions uses a standard `macos-26` arm64 runner. Pushing to `ios/bootstrap-xcode` or updating a pull request that changes iOS sources starts the workflow. It installs and launches the app, checks that the import screen opens, then saves a screenshot and logs under **ios-simulator-diagnostics**.
+
+Appetize can open the import screen. Its device toolbar accepts media, so gameplay requires a separate document provider or a private simulator session with the files already available in Files. The development module builder targets the simulator.
+
+## Legal
+
+Players supply their own Sacred Gold files. Do not commit those files or a generated game module.

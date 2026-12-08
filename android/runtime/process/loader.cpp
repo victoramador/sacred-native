@@ -58,12 +58,12 @@ std::string sha256(const std::vector<uint8_t>& bytes) {
     return text.str();
 }
 
-uint32_t Module::address(uint32_t rva, uint64_t width) const {
+uint32_t Module::address(uint64_t rva, uint64_t width) const {
     if (rva >= image_size || width > uint64_t{image_size} - rva) {
         throw GuestFault("PE RVA outside " + name);
     }
 
-    return base + rva;
+    return base + static_cast<uint32_t>(rva);
 }
 
 Loader::Loader(Memory& memory) : memory_(memory) {
@@ -258,7 +258,7 @@ void Loader::map_image(const std::vector<uint8_t>& bytes, const ModuleSpec& spec
     }
 }
 
-uint32_t Loader::word(const Module& m, uint32_t rva) const {
+uint32_t Loader::word(const Module& m, uint64_t rva) const {
     return memory_.load32(m.address(rva, 4));
 }
 

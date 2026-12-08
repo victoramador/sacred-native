@@ -42,6 +42,13 @@
 #include "../../platform/font_match.h"
 #include "../../platform/host_thread.h"
 #include "../../platform/renderer.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if TARGET_OS_IPHONE
+#include <SDL.h>
+#include <SDL_main.h>
+#endif
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -403,6 +410,31 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
     }
 
+#if TARGET_OS_IPHONE
+    if (assets.empty()) {
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+            std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
+            return 2;
+        }
+
+        char* pref = SDL_GetPrefPath("Sacred Native", "Sacred Gold");
+        if (!pref) {
+            std::cerr << "iOS application support directory is unavailable\n";
+            return 2;
+        }
+
+        const std::string root(pref);
+        SDL_free(pref);
+        assets = root + "game";
+        if (profile.empty()) {
+            profile = root + "profile";
+        }
+
+        if (game_module.empty()) {
+            game_module = root + "game-modules/libsacred_game.dylib";
+        }
+    }
+#endif
     if (assets.empty() || (!qa_path.empty() && evidence.empty())) {
         std::cerr << "Required: --assets PATH [--profile PATH] [--game-module PATH] [--evidence PATH] [--hle-trace] "
                      "[--stop-at-winmain]\n";
@@ -528,7 +560,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         sacred::Loader loader(memory);
         auto executable = sacred::sacred_modules.front();
         bool reference_layout = true;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || TARGET_OS_IPHONE
         {
             const auto bytes = sacred::read_image(assets + "/Sacred.exe");
             constexpr char scred1_sha256[] = "531212e4a3a649c01899777982a08ee79323e2f627a79e64c58a45acdb386da8";
@@ -784,7 +816,8 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // Starting fullscreen without HD_WIDTH/HD_HEIGHT: the game screen takes the size of the fullscreen window (the
         // display less a camera notch), so the frame fills it 1:1 instead of a letterboxed, scaled 1024x768.
         // SACRED_HD_AUTO=0 keeps the original size.
-        if (!resolution.enabled && host && env_flag("SACRED_FULLSCREEN") && !env_off("SACRED_HD_AUTO")) {
+        if (!reference_layout) resolution = {};
+        if (reference_layout && !resolution.enabled && host && env_flag("SACRED_FULLSCREEN") && !env_off("SACRED_HD_AUTO")) {
             const auto display = host->fullscreen_size();
             resolution = sacred::display_resolution(display.first, display.second);
             if (resolution.enabled) {
@@ -802,6 +835,8 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         } else if (android.fps_limit) {
             fps_setting = {android.fps_limit, false, {}};
         }
+#elif TARGET_OS_IPHONE
+        if (!reference_layout) fps_setting = {};
 #endif
         for (const std::string& note : fps_setting.notes) {
             event("FPS_LIMIT_IGNORED " + note);
@@ -1430,7 +1465,17 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
     }
 }
 
+#if TARGET_OS_IPHONE
+bool sacred_ios_import();
+#endif
+
+#if TARGET_OS_IPHONE
+extern "C"
+#endif
 int main(int argc, char** argv) {
+#if TARGET_OS_IPHONE
+    if (argc < 2 && !sacred_ios_import()) return 0;
+#endif
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--stop-at-winmain") {
             return run_guest(argc, argv, nullptr);

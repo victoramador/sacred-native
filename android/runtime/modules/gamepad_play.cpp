@@ -42,7 +42,9 @@ constexpr WalkAddresses reference_walk{
 // SCRED1 retains these structures. Its original render loop and order routines are at different addresses.
 constexpr WalkAddresses scred1_walk{
     0x00ad5e78, 0x00ad4bc0, 0x00ab635c, 0x005fe010, 0x006113c0, 0x00617050, 0x0088f95c};
+#ifdef __ANDROID__
 constexpr uint32_t scred1_flip_return = 0x0060ea6f;
+#endif
 
 const WalkAddresses& walk_addresses(bool reference) {
     return reference ? reference_walk : scred1_walk;
