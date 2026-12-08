@@ -47,6 +47,7 @@ set(SACRED_IOS_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Info.plist" "${SACRED_IOS_PLIST}" @ONLY)
 set(SACRED_IOS_IMPORT "${CMAKE_CURRENT_SOURCE_DIR}/import_game.mm")
 set(SACRED_IOS_MOBILE_UI "${CMAKE_CURRENT_SOURCE_DIR}/mobile_ui.mm")
+set(SACRED_IOS_LAUNCHER_THEME "${CMAKE_CURRENT_SOURCE_DIR}/launcher_theme.mm")
 set(SACRED_IOS_PRIVATE_GAME "${CMAKE_CURRENT_SOURCE_DIR}/private_game.mm")
 set(SACRED_IOS_PROFILE_IMPORT "${CMAKE_CURRENT_SOURCE_DIR}/profile_import.mm")
 set(SACRED_IOS_TEXTURE_PACK "${CMAKE_CURRENT_SOURCE_DIR}/texture_pack.mm")
@@ -68,8 +69,12 @@ set(SACRED_IOS_MOBILE_CATALOG "${CMAKE_CURRENT_BINARY_DIR}/MobileCatalog.json")
 add_custom_command(OUTPUT "${SACRED_IOS_MOBILE_CATALOG}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_mobile_catalog.py" "${SACRED_IOS_MOBILE_CATALOG}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/generate_mobile_catalog.py" ${SACRED_ANDROID_STRINGS}
+        "${CMAKE_CURRENT_SOURCE_DIR}/launcher_strings.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/AppSettings.java"
         "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/PadBindings.java"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/LauncherSettings.java"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/SacredArt.java"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/SacredMenu.java"
     VERBATIM)
 add_custom_target(sacred_mobile_catalog DEPENDS "${SACRED_IOS_MOBILE_CATALOG}")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../android" sacred-runtime)

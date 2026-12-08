@@ -34,10 +34,16 @@ private:
 struct TexturePakStats {
     unsigned entries = 0, failed = 0, truncated = 0;
 };
+
+struct TexturePakSelection {
+    unsigned limit;
+    std::function<bool(const char* name, unsigned width, unsigned height, unsigned packed_size)> matches;
+};
+
 // Calls `entry` with the index, name and image of every readable entry. False (with *error) when the file is not a
 // texture pak; entries that fail are counted in *stats and, with `report`, described on stderr.
 bool texture_pak_read(
     const std::string& path,
     const std::function<void(unsigned index, const char* name, const PixelImage& image, unsigned pak_format)>& entry,
-    TexturePakStats& stats, std::string* error, bool report = false);
+    TexturePakStats& stats, std::string* error, bool report = false, const TexturePakSelection* selection = nullptr);
 }

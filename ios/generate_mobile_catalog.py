@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the Android launcher's strings and controller actions for the iOS launcher."""
+"""Package the Android launcher's labels, choices, and artwork metadata for iOS."""
 
 import json
 from pathlib import Path
@@ -16,8 +16,9 @@ LANGUAGES = ("en", "es", "fr", "de", "it")
 def strings(language: str) -> dict[str, str]:
     resource = "values" if language == "en" else f"values-{language}"
     catalog = ElementTree.parse(ANDROID / "res" / resource / "strings.xml")
-    return {entry.attrib["name"]: "".join(entry.itertext()).replace(r"\n", "\n")
-            .replace(r"\'", "'").replace(r'\"', '"') for entry in catalog.findall("string")}
+    return {entry.attrib["name"]: re.sub(r"(%\d+\$)s", r"\1@", "".join(entry.itertext())
+            .replace(r"\n", "\n").replace(r"\'", "'").replace(r'\"', '"'))
+            for entry in catalog.findall("string")}
 
 
 def bindings() -> list[dict[str, str | int]]:
@@ -36,9 +37,35 @@ def choices() -> dict[str, list[int]]:
             for key in keys}
 
 
+def appearance() -> dict:
+    menu = (JAVA / "SacredMenu.java").read_text(encoding="utf-8")
+    art = (JAVA / "SacredArt.java").read_text(encoding="utf-8")
+    settings = (JAVA / "LauncherSettings.java").read_text(encoding="utf-8").split("final int label;", 1)[0]
+    palette = {key: int(color, 16) for key, color in re.findall(
+        r"static final int (\w+) = 0xff([0-9a-f]{6});", menu)}
+    icon_entries = re.findall(r'^[ \t]+(\w+)\((\d+), "([^"]+)", (\d+), (\d+), (\d+), (\d+)\)[,;]',
+                              art, re.MULTILINE)
+    badge_method = art.split("boolean isBadge()", 1)[1].split("}", 1)[0]
+    badges = set(re.findall(r"this == (\w+)", badge_method))
+    icons = {key: {"index": int(index), "name": name, "crop": list(map(int, (x, y, width, height))),
+                   "border": key in badges}
+             for key, index, name, x, y, width, height in icon_entries}
+    sections = [{"label": label, "icon": icon} for label, icon in re.findall(
+        r"\w+\(R\.string\.(\w+), (?:SacredArt\.Icon\.(\w+)|null)\)[,;]", settings)]
+    if not {"INK", "PANEL", "LINE", "GOLD", "TEXT", "MUTED", "ERROR"}.issubset(palette):
+        raise ValueError("The Android launcher palette could not be read")
+    if not {"PLAY", "JOIN", "CONTROLS", "IMPORT", "DISPLAY", "ONLINE", "EMBLEM", "RUNE"}.issubset(icons):
+        raise ValueError("The Android launcher icon atlas could not be read")
+    if [section["label"] for section in sections] != [
+            "section_display", "section_sound", "section_online", "section_controls", "section_gameplay", "language"]:
+        raise ValueError("Update the iOS settings to match the Android launcher sections")
+    return {"palette": palette, "icons": icons, "sections": sections}
+
+
 def main(output: str) -> None:
-    payload = {"strings": {language: strings(language) for language in LANGUAGES},
-               "bindings": bindings(), "choices": choices()}
+    platform = json.loads(Path(__file__).with_name("launcher_strings.json").read_text(encoding="utf-8"))
+    payload = {"strings": {language: strings(language) | platform[language] for language in LANGUAGES},
+               "bindings": bindings(), "choices": choices(), **appearance()}
     Path(output).write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 

@@ -10,10 +10,13 @@
 #include "platform/digest.h"
 #include "runtime/process/loader.h"
 #include "mobile_ui.h"
+#include "launcher_theme.h"
 #include "drive_auth.h"
 #include "private_game.h"
 
 namespace {
+using namespace sacred_menu;
+
 NSString* const errorDomain = @"dev.sacredgold.ios.import";
 NSString* const moduleName = @"libsacred_game.dylib";
 constexpr char scRed1Digest[] = "531212e4a3a649c01899777982a08ee79323e2f627a79e64c58a45acdb386da8";
@@ -93,7 +96,62 @@ NSString* module_error(NSURL* file, NSURL* game) {
     return @"The module must target the ARM64 iOS Simulator.";
 }
 
-NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL directory) {
+bool copy_game_folder(NSURL* source, NSURL* target, void (^progress)(int), NSError** error) {
+    NSFileManager* files = NSFileManager.defaultManager;
+    __block NSError* listingError = nil;
+    NSArray* properties = @[NSURLIsDirectoryKey, NSURLIsSymbolicLinkKey, NSURLFileSizeKey];
+    NSDirectoryEnumerator<NSURL*>* entries = [files enumeratorAtURL:source includingPropertiesForKeys:properties
+        options:0 errorHandler:^BOOL(__unused NSURL* url, NSError* failure) {
+            listingError = failure;
+            return NO;
+        }];
+    NSMutableArray<NSURL*>* paths = [NSMutableArray array];
+    NSMutableArray<NSDictionary*>* info = [NSMutableArray array];
+    uint64_t total = 0;
+    for (NSURL* entry in entries) {
+        NSDictionary* metadata = [entry resourceValuesForKeys:properties error:error];
+        if (!metadata) return false;
+        if ([metadata[NSURLIsSymbolicLinkKey] boolValue]) {
+            [entries skipDescendants];
+            continue;
+        }
+        [paths addObject:entry];
+        [info addObject:metadata];
+        total += [metadata[NSURLFileSizeKey] unsignedLongLongValue];
+    }
+    if (listingError) {
+        *error = listingError;
+        return false;
+    }
+    if (![files createDirectoryAtURL:target withIntermediateDirectories:YES attributes:nil error:error]) return false;
+    progress(0);
+    uint64_t copied = 0;
+    int displayed = 0;
+    NSUInteger prefix = source.path.pathComponents.count;
+    for (NSUInteger index = 0; index < paths.count; index++) {
+        NSURL* entry = paths[index];
+        NSArray<NSString*>* parts = entry.path.pathComponents;
+        if (parts.count <= prefix) {
+            *error = import_error(sacred_ios_text(@"game_import_prompt"));
+            return false;
+        }
+        NSArray* relative = [parts subarrayWithRange:NSMakeRange(prefix, parts.count - prefix)];
+        NSString* path = [NSString pathWithComponents:relative];
+        BOOL isDirectory = [info[index][NSURLIsDirectoryKey] boolValue];
+        NSURL* destination = [target URLByAppendingPathComponent:path isDirectory:isDirectory];
+        if (isDirectory) {
+            if (![files createDirectoryAtURL:destination withIntermediateDirectories:YES attributes:nil error:error]) return false;
+        } else if (![files copyItemAtURL:entry toURL:destination error:error]) {
+            return false;
+        }
+        copied += [info[index][NSURLFileSizeKey] unsignedLongLongValue];
+        int percent = total ? int(100.0 * copied / total) : 0;
+        if (percent > displayed && percent < 100) progress(displayed = percent);
+    }
+    return true;
+}
+
+NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL directory, void (^progress)(int)) {
     NSFileManager* files = NSFileManager.defaultManager;
     NSError* error = nil;
     NSURL* parent = destination.URLByDeletingLastPathComponent;
@@ -127,7 +185,9 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
                 }
                 stagedItem = [staging URLByAppendingPathComponent:moduleName];
             }
-            if (![files copyItemAtURL:selection toURL:stagedItem error:&io]) {
+            const bool copied = directory ? copy_game_folder(selection, stagedItem, progress, &io)
+                                          : [files copyItemAtURL:selection toURL:stagedItem error:&io];
+            if (!copied) {
                 result = io;
                 return;
             }
@@ -159,88 +219,155 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 @property(nonatomic, strong) NSURL* module;
 @property(nonatomic, strong) UIView* panel;
 @property(nonatomic, strong) UILabel* status;
-@property(nonatomic, strong) UIButton* folderButton;
-@property(nonatomic, strong) UIButton* moduleButton;
-@property(nonatomic, strong) UIButton* playButton;
-@property(nonatomic, strong) UIButton* joinButton;
-@property(nonatomic, strong) UIButton* settingsButton;
+@property(nonatomic, strong) UIStackView* form;
+@property(nonatomic, strong) UIProgressView* progressBar;
+@property(nonatomic, strong) UILabel* percentageLabel;
+@property(nonatomic, copy) NSString* feedback;
 @property(nonatomic) BOOL pickingFolder;
+@property(nonatomic) BOOL gameImported;
 @property(nonatomic) BOOL ready;
 @property(nonatomic) BOOL play;
+@property(nonatomic) BOOL busy;
+@property(nonatomic) int percent;
+- (void)pick:(BOOL)folder;
+- (void)join;
+- (void)updateProgress:(int)percent;
 - (BOOL)beginLaunch;
 @end
 
 @implementation SacredImport
-- (UIButton*)button:(NSString*)title action:(SEL)action {
-    UIButtonConfiguration* configuration = UIButtonConfiguration.filledButtonConfiguration;
-    configuration.title = title;
-    configuration.baseBackgroundColor = [UIColor colorWithRed:0.80 green:0.63 blue:0.32 alpha:1];
-    configuration.baseForegroundColor = UIColor.blackColor;
-    UIButton* button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
-    button.isAccessibilityElement = YES;
-    button.accessibilityLabel = title;
-    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
-    return button;
+- (void)inspectInstallation {
+    self.gameImported = !game_error(self.game);
+    self.ready = self.gameImported && !module_error(self.module, self.game);
 }
 
-- (void)refresh:(NSString*)message {
-    NSString* gameError = game_error(self.game);
-    NSString* moduleError = gameError ? nil : module_error(self.module, self.game);
-    self.ready = !gameError && !moduleError;
-    self.folderButton.enabled = YES;
-    self.moduleButton.enabled = !gameError;
-    self.playButton.enabled = self.ready;
-    self.joinButton.enabled = self.ready;
-    self.status.text = message ?: (gameError ? @"Choose your original SCRED1 game folder."
-        : moduleError ? @"Game folder imported. Select its private iOS Simulator module."
-        : @"The game folder and module are ready.");
+- (UIView*)cover {
+    UIView* view = gradient(@[color(0x293a2c), color(0x172822), color(0x111c1a)], YES);
+    view.layer.cornerRadius = 22;
+    view.layer.borderWidth = 1;
+    view.layer.borderColor = color(0x5d6750).CGColor;
+    view.clipsToBounds = YES;
+    UIImageView* rune = [[UIImageView alloc] initWithImage:icon(@"RUNE")];
+    rune.alpha = .24;
+    rune.contentMode = UIViewContentModeScaleAspectFit;
+    rune.translatesAutoresizingMaskIntoConstraints = NO;
+    [view addSubview:rune];
+    UIImageView* crest = [[UIImageView alloc] initWithImage:icon(@"EMBLEM")];
+    crest.contentMode = UIViewContentModeScaleAspectFit;
+    crest.tintColor = tone(@"GOLD");
+    UIView* crestRow = [[UIView alloc] init];
+    crest.translatesAutoresizingMaskIntoConstraints = NO;
+    [crestRow addSubview:crest];
+    NSString* state = self.ready ? @"game_ready" : self.gameImported ? @"ios_module_import_prompt" : @"game_import_prompt";
+    self.status = note(self.feedback ?: sacred_ios_text(state), 14);
+    UILabel* title = heading(sacred_ios_text(@"app_name"), 43);
+    title.shadowColor = [UIColor.blackColor colorWithAlphaComponent:.65];
+    title.shadowOffset = CGSizeMake(0, 1);
+    UIStackView* words = [[UIStackView alloc] initWithArrangedSubviews:@[crestRow, title, self.status]];
+    words.axis = UILayoutConstraintAxisVertical;
+    words.spacing = 6;
+    if (self.percent >= 0) {
+        self.progressBar = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+        self.progressBar.progressTintColor = tone(@"GOLD");
+        self.progressBar.trackTintColor = color(0x48594b);
+        self.progressBar.accessibilityLabel = sacred_ios_text(@"game_importing");
+        self.percentageLabel = note(@"", 14);
+        self.percentageLabel.textAlignment = NSTextAlignmentRight;
+        self.percentageLabel.textColor = tone(@"GOLD");
+        [words addArrangedSubview:self.progressBar];
+        [words addArrangedSubview:self.percentageLabel];
+        [self updateProgress:self.percent];
+    }
+    words.translatesAutoresizingMaskIntoConstraints = NO;
+    [view addSubview:words];
+    [NSLayoutConstraint activateConstraints:@[
+        [rune.widthAnchor constraintEqualToConstant:180],
+        [rune.heightAnchor constraintEqualToConstant:180],
+        [rune.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:35],
+        [rune.centerYAnchor constraintEqualToAnchor:view.centerYAnchor],
+        [crestRow.heightAnchor constraintEqualToConstant:44],
+        [crest.widthAnchor constraintEqualToConstant:44],
+        [crest.heightAnchor constraintEqualToConstant:44],
+        [crest.leadingAnchor constraintEqualToAnchor:crestRow.leadingAnchor],
+        [crest.centerYAnchor constraintEqualToAnchor:crestRow.centerYAnchor],
+        [words.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:19],
+        [words.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
+        [words.topAnchor constraintEqualToAnchor:view.topAnchor constant:25],
+        [words.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-22]
+    ]];
+    return view;
 }
+
+- (void)updateProgress:(int)percent {
+    self.percent = percent;
+    [self.progressBar setProgress:percent / 100.f animated:YES];
+    self.percentageLabel.text = [NSString stringWithFormat:sacred_ios_text(@"percent_value"), percent];
+}
+
+- (void)render {
+    for (UIView* old in self.form.arrangedSubviews.copy) {
+        [self.form removeArrangedSubview:old];
+        [old removeFromSuperview];
+    }
+    self.progressBar = nil;
+    self.percentageLabel = nil;
+    [self.form addArrangedSubview:[self cover]];
+    __weak SacredImport* controller = self;
+    NSString* primaryKey = self.ready ? @"play" : self.gameImported ? @"module_choose" : @"choose_game_data";
+    UIButton* primary = action(sacred_ios_text(primaryKey), self.ready ? @"PLAY" : @"IMPORT", ^{
+        if (controller.ready) [controller beginLaunch];
+        else [controller pick:!controller.gameImported];
+    }, ButtonStyle::Primary);
+    primary.accessibilityIdentifier = self.ready ? @"sacred.import.play"
+        : self.gameImported ? @"sacred.import.module" : @"sacred.import.folder";
+    primary.enabled = !self.busy;
+    [self.form addArrangedSubview:primary];
+    [self.form setCustomSpacing:16 afterView:primary];
+    [self.form addArrangedSubview:heading(sacred_ios_text(@"multiplayer"), 25)];
+    UIButton* host = action(sacred_ios_text(@"host_game"), @"HOST");
+    host.enabled = NO;
+    host.accessibilityHint = sacred_ios_text(@"ios_host_unavailable");
+    UIButton* join = action(sacred_ios_text(@"join_address"), @"JOIN", ^{ [controller join]; });
+    join.enabled = self.ready && !self.busy;
+    UIStackView* multiplayer = row(@[host, join], 9);
+    [self.form addArrangedSubview:multiplayer];
+    [self.form setCustomSpacing:16 afterView:multiplayer];
+    [self.form addArrangedSubview:heading(sacred_ios_text(@"settings"), 25)];
+    NSArray<NSDictionary*>* sections = catalog()[@"sections"];
+    NSMutableArray<UIView*>* buttons = [NSMutableArray array];
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        NSDictionary* section = sections[i];
+        UIButton* button = action(sacred_ios_text(section[@"label"]), section[@"icon"], ^{
+            void (^replaceModule)(void) = nil;
+            if (controller.gameImported) replaceModule = ^{ [controller pick:NO]; };
+            sacred_ios_show_settings(controller.presenter, i, replaceModule);
+        });
+        button.accessibilityIdentifier = [@"sacred.home." stringByAppendingString:section[@"label"]];
+        button.enabled = !self.busy;
+        [buttons addObject:button];
+        if (buttons.count == 2) {
+            [self.form addArrangedSubview:row(buttons, 9)];
+            [buttons removeAllObjects];
+        }
+    }
+}
+
+- (void)appearanceChanged:(__unused NSNotification*)notification { [self render]; }
 
 - (void)mount {
     UIView* parent = self.presenter.view;
-    self.panel = [[UIView alloc] init];
-    self.panel.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.11 alpha:1];
-    UILabel* title = [[UILabel alloc] init];
-    title.text = @"Sacred Native";
-    title.accessibilityTraits |= UIAccessibilityTraitHeader;
-    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle1];
-    title.textColor = UIColor.whiteColor;
-    title.textAlignment = NSTextAlignmentCenter;
-    self.status = [[UILabel alloc] init];
-    self.status.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    self.status.textColor = UIColor.lightGrayColor;
-    self.status.numberOfLines = 0;
-    self.status.textAlignment = NSTextAlignmentCenter;
-    self.folderButton = [self button:@"Choose SCRED1 folder" action:@selector(pickFolder)];
-    self.moduleButton = [self button:@"Choose module" action:@selector(pickModule)];
-    self.playButton = [self button:sacred_ios_text(@"play") action:@selector(start)];
-    self.joinButton = [self button:sacred_ios_text(@"join_address") action:@selector(join)];
-    self.folderButton.accessibilityIdentifier = @"sacred.import.folder";
-    self.moduleButton.accessibilityIdentifier = @"sacred.import.module";
-    self.playButton.accessibilityIdentifier = @"sacred.import.play";
-    self.settingsButton = [self button:sacred_ios_text(@"settings") action:@selector(openSettings)];
-    UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        title, self.status, self.folderButton, self.moduleButton, self.playButton, self.joinButton, self.settingsButton
-    ]];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 12;
-    self.panel.translatesAutoresizingMaskIntoConstraints = NO;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    self.panel = [[UIView alloc] initWithFrame:parent.bounds];
+    self.panel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.panel.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [parent addSubview:self.panel];
-    [self.panel addSubview:stack];
-    UILayoutGuide* safe = self.panel.safeAreaLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[
-        [self.panel.topAnchor constraintEqualToAnchor:parent.topAnchor],
-        [self.panel.bottomAnchor constraintEqualToAnchor:parent.bottomAnchor],
-        [self.panel.leadingAnchor constraintEqualToAnchor:parent.leadingAnchor],
-        [self.panel.trailingAnchor constraintEqualToAnchor:parent.trailingAnchor],
-        [stack.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
-        [stack.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],
-        [stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:safe.leadingAnchor constant:24],
-        [stack.trailingAnchor constraintLessThanOrEqualToAnchor:safe.trailingAnchor constant:-24],
-        [stack.widthAnchor constraintLessThanOrEqualToConstant:440]
-    ]];
-    [self refresh:nil];
+    self.form = page(self.panel);
+    self.percent = -1;
+    [self inspectInstallation];
+    NSNotificationCenter* events = NSNotificationCenter.defaultCenter;
+    [events addObserver:self selector:@selector(appearanceChanged:) name:artworkChanged object:nil];
+    [events addObserver:self selector:@selector(appearanceChanged:) name:languageChanged object:nil];
+    [self render];
+    loadArtwork(self.gameImported ? self.game : nil);
 }
 
 - (void)pick:(BOOL)folder {
@@ -251,25 +378,22 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     [self.presenter presentViewController:picker animated:YES completion:nil];
 }
 
-- (void)pickFolder { [self pick:YES]; }
-- (void)pickModule { [self pick:NO]; }
-- (void)openSettings { sacred_ios_show_settings(self.presenter); }
 - (void)join {
-    if (!self.ready) return;
+    if (!self.ready || self.busy) return;
     __weak SacredImport* controller = self;
     sacred_ios_join_game(self.presenter, ^bool {
         return [controller beginLaunch];
     });
 }
-- (void)start { [self beginLaunch]; }
 - (BOOL)beginLaunch {
-    if (!self.ready || sacred_ios_drive_busy()) return NO;
+    if (!self.ready || self.busy || sacred_ios_drive_busy()) return NO;
     if (!sacred_ios_commit_game_options()) {
         self.status.text = sacred_ios_text(@"profile_save_error");
         return NO;
     }
-    self.folderButton.enabled = self.moduleButton.enabled = self.playButton.enabled = self.joinButton.enabled = self.settingsButton.enabled = NO;
-    if (sacred_ios_drive_linked()) self.status.text = sacred_ios_text(@"drive_working");
+    self.busy = YES;
+    self.feedback = sacred_ios_drive_linked() ? sacred_ios_text(@"drive_working") : nil;
+    [self render];
     sacred_ios_drive_run(self.root, false, ^{ self.play = YES; });
     return YES;
 }
@@ -280,12 +404,21 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     if (!selection) return;
     const BOOL folder = self.pickingFolder;
     NSURL* destination = folder ? self.game : self.module;
-    self.folderButton.enabled = self.moduleButton.enabled = self.playButton.enabled = self.joinButton.enabled = NO;
-    self.status.text = @"Importing…";
+    self.busy = YES;
+    self.feedback = sacred_ios_text(@"game_importing");
+    self.percent = folder ? 0 : -1;
+    [self render];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSError* error = copy_import(selection, destination, self.game, folder);
+        NSError* error = copy_import(selection, destination, self.game, folder, ^(int percent) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [self updateProgress:percent]; });
+        });
         dispatch_async(dispatch_get_main_queue(), ^{
-            [self refresh:error.localizedDescription];
+            self.busy = NO;
+            self.percent = -1;
+            self.feedback = error.localizedDescription;
+            [self inspectInstallation];
+            [self render];
+            if (!error && folder) loadArtwork(self.gameImported ? self.game : nil);
             if (!error) std::fprintf(stderr, "IOS_IMPORT %s imported\n", folder ? "folder" : "module");
         });
     });
@@ -294,13 +427,14 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 
 bool sacred_ios_import(bool after_game) {
     @autoreleasepool {
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait LandscapeLeft LandscapeRight");
         if (SDL_Init(SDL_INIT_VIDEO) != 0) return false;
         char* pref = SDL_GetPrefPath("Sacred Native", "Sacred Gold");
         if (!pref) return false;
         NSURL* root = [NSURL fileURLWithPath:@(pref) isDirectory:YES];
         SDL_free(pref);
         SDL_Window* window = SDL_CreateWindow("Sacred Native", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                             1280, 720, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_ALLOW_HIGHDPI);
+                                             390, 844, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_ALLOW_HIGHDPI);
         if (!window) return false;
         SDL_SysWMinfo info{};
         SDL_VERSION(&info.version);
@@ -316,11 +450,13 @@ bool sacred_ios_import(bool after_game) {
         controller.module = [root URLByAppendingPathComponent:@"game-modules/libsacred_game.dylib"];
         [controller mount];
         if (after_game && sacred_ios_drive_linked()) {
-            controller.playButton.enabled = controller.joinButton.enabled = controller.settingsButton.enabled = NO;
-            controller.status.text = sacred_ios_text(@"drive_working");
+            controller.busy = YES;
+            controller.feedback = sacred_ios_text(@"drive_working");
+            [controller render];
             sacred_ios_drive_run(root, true, ^{
-                controller.settingsButton.enabled = YES;
-                [controller refresh:sacred_ios_drive_status()];
+                controller.busy = NO;
+                controller.feedback = sacred_ios_drive_status();
+                [controller render];
             });
         }
         std::fprintf(stderr, "IOS_IMPORT ready\n");

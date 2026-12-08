@@ -99,24 +99,39 @@ void rememberConnection(NSString* host, uint16_t port, NSUInteger difficulty) {
     [preferences setInteger:difficulty forKey:@"private_game_difficulty"];
 }
 
+NSString* endpoint(NSString* address, NSString* portText, bool allowBlank, NSString** host, uint16_t& port) {
+    NSCharacterSet* space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    NSString* server = [address stringByTrimmingCharactersInSet:space] ?: @"";
+    NSString* number = [portText stringByTrimmingCharactersInSet:space] ?: @"";
+    NSRange separator = [server rangeOfString:@":"];
+    if (separator.location != NSNotFound && separator.location > 0) {
+        number = [server substringFromIndex:separator.location + 1];
+        server = [server substringToIndex:separator.location];
+    }
+    if (!(allowBlank && !server.length) && [server rangeOfString:@"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$"
+       options:NSRegularExpressionSearch].location == NSNotFound) return @"invalid_address";
+    const NSInteger value = number.integerValue;
+    if (value < 1 || value > 65535 ||
+        [number rangeOfString:@"^[0-9]{1,5}$" options:NSRegularExpressionSearch].location == NSNotFound) {
+        return @"invalid_port";
+    }
+    *host = server;
+    port = static_cast<uint16_t>(value);
+    return nil;
+}
+
 void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port, NSString* code,
-                      bool (^launch)(void), void (^saved)(void)) {
+                      bool (^launch)(void)) {
     UIAlertController* choice = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"server_difficulty")
-                                                                   message:launch ? sacred_ios_text(@"game_join_hint") : nil
+                                                                   message:sacred_ios_text(@"game_join_hint")
                                                             preferredStyle:UIAlertControllerStyleAlert];
-    NSArray<NSString*>* keys = @[@"difficulty_bronze", @"difficulty_silver", @"difficulty_gold",
-                                @"difficulty_platinum", @"difficulty_niobium"];
-    const NSInteger remembered = [NSUserDefaults.standardUserDefaults integerForKey:@"private_game_difficulty"];
-    for (NSUInteger index = 0; index < keys.count; ++index) {
-        NSString* label = sacred_ios_text(keys[index]);
-        if (NSInteger(index) == remembered) label = [@"✓ " stringByAppendingString:label];
+    NSArray<NSString*>* names = sacred_ios_difficulties();
+    const unsigned remembered = sacred_ios_saved_difficulty();
+    for (NSUInteger index = 0; index < names.count; ++index) {
+        NSString* label = names[index];
+        if (index == remembered) label = [@"✓ " stringByAppendingString:label];
         [choice addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault
                                                   handler:^(__unused UIAlertAction* action) {
-            if (!launch) {
-                rememberConnection(host, port, index);
-                if (saved) saved();
-                return;
-            }
             NSString* name = sacred_ios_text(@"private_game_name");
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                 const in_addr address = resolve(host);
@@ -138,24 +153,51 @@ void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port
     [presenter presentViewController:choice animated:YES completion:nil];
 }
 
-void addressDialog(UIViewController* presenter, bool (^launch)(void), void (^saved)(void)) {
-    NSUserDefaults* preferences = NSUserDefaults.standardUserDefaults;
+}
+
+NSString* sacred_ios_saved_host() {
+    return [NSUserDefaults.standardUserDefaults stringForKey:@"private_game_host"] ?: @"";
+}
+
+NSString* sacred_ios_saved_port() {
+    const NSInteger port = [NSUserDefaults.standardUserDefaults integerForKey:@"private_game_port"];
+    return [NSString stringWithFormat:@"%ld", static_cast<long>(port >= 1 && port <= 65535 ? port : defaultPort)];
+}
+
+unsigned sacred_ios_saved_difficulty() {
+    NSInteger value = [NSUserDefaults.standardUserDefaults integerForKey:@"private_game_difficulty"];
+    return value >= 0 && value < NSInteger(difficultyFlags.size()) ? static_cast<unsigned>(value) : 0;
+}
+
+NSArray* sacred_ios_difficulties() {
+    return @[sacred_ios_text(@"difficulty_bronze"), sacred_ios_text(@"difficulty_silver"),
+             sacred_ios_text(@"difficulty_gold"), sacred_ios_text(@"difficulty_platinum"), sacred_ios_text(@"difficulty_niobium")];
+}
+
+NSString* sacred_ios_save_connection(NSString* address, NSString* portText, unsigned difficulty) {
+    NSString* host = nil;
+    uint16_t port = 0;
+    NSString* error = endpoint(address, portText, true, &host, port);
+    if (!error) rememberConnection(host, port, difficulty < difficultyFlags.size() ? difficulty : 0);
+    return error;
+}
+
+void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
     UIAlertController* prompt = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"join_address") message:nil
                                                               preferredStyle:UIAlertControllerStyleAlert];
     [prompt addTextFieldWithConfigurationHandler:^(UITextField* field) {
         field.placeholder = sacred_ios_text(@"server_address_hint");
-        field.text = [preferences stringForKey:@"private_game_host"];
+        field.text = sacred_ios_saved_host();
         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
         field.keyboardType = UIKeyboardTypeURL;
     }];
     [prompt addTextFieldWithConfigurationHandler:^(UITextField* field) {
         field.placeholder = sacred_ios_text(@"tcp_port");
-        const NSInteger remembered = [preferences integerForKey:@"private_game_port"];
-        field.text = [NSString stringWithFormat:@"%ld", static_cast<long>(remembered > 0 ? remembered : defaultPort)];
+        field.text = sacred_ios_saved_port();
         field.keyboardType = UIKeyboardTypeNumberPad;
     }];
-    if (launch && sacred_ios_voice_mode() != VoiceMode::Off) {
+    if (sacred_ios_voice_mode() != VoiceMode::Off) {
         [prompt addTextFieldWithConfigurationHandler:^(UITextField* field) {
             field.placeholder = sacred_ios_text(@"voice_code_hint");
             field.secureTextEntry = YES;
@@ -164,36 +206,27 @@ void addressDialog(UIViewController* presenter, bool (^launch)(void), void (^sav
         }];
     }
     __weak UIAlertController* weakPrompt = prompt;
-    [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(launch ? @"enter" : @"save_connection") style:UIAlertActionStyleDefault
+    [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"enter") style:UIAlertActionStyleDefault
                                                handler:^(__unused UIAlertAction* action) {
         NSArray<UITextField*>* fields = weakPrompt.textFields;
-        NSString* host = [fields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        NSString* host = nil;
+        uint16_t port = 0;
         NSString* portText = fields.count >= 2 ? fields[1].text : nil;
         NSString* code = fields.count == 3 ? [fields.lastObject.text stringByTrimmingCharactersInSet:
             NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
-        const NSInteger port = portText.integerValue;
-        NSCharacterSet* hostCharacters = [NSCharacterSet characterSetWithCharactersInString:
-            @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-."];
-        if (!host.length || host.length > 253 || [host rangeOfCharacterFromSet:hostCharacters.invertedSet].location != NSNotFound) {
-            message(presenter, sacred_ios_text(@"invalid_address"));
-        } else if (port < 1 || port > 65535 || [portText rangeOfCharacterFromSet:
-                NSCharacterSet.decimalDigitCharacterSet.invertedSet].location != NSNotFound) {
-            message(presenter, sacred_ios_text(@"invalid_port"));
+        NSString* error = endpoint(fields.firstObject.text, portText, false, &host, port);
+        if (error) {
+            message(presenter, sacred_ios_text(error));
         } else if (code.length && (code.length != 32 || [code rangeOfString:@"[^0-9a-fA-F]"
                                                    options:NSRegularExpressionSearch].location != NSNotFound)) {
             message(presenter, sacred_ios_text(@"voice_code_invalid"));
         } else {
-            chooseDifficulty(presenter, host, static_cast<uint16_t>(port), code, launch, saved);
+            chooseDifficulty(presenter, host, port, code, launch);
         }
     }]];
     [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
     [presenter presentViewController:prompt animated:YES completion:nil];
 }
-}
-
-void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) { addressDialog(presenter, launch, nil); }
-
-void sacred_ios_configure_join(UIViewController* presenter, void (^saved)(void)) { addressDialog(presenter, nil, saved); }
 
 void sacred_ios_stop_private_game() {
     if (announcer) dispatch_source_cancel(announcer);

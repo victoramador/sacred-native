@@ -59,6 +59,9 @@ void WindowHost::video() {
     }
 
     set_app_identity();
+#ifdef __IPHONEOS__
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
 #ifdef SACRED_MOBILE_INPUT
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
 #endif

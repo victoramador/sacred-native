@@ -1,0 +1,27 @@
+{
+  "en": {
+    "ios_module_import_prompt": "Game data imported. Select the iOS Simulator module for this copy.",
+    "ios_host_unavailable": "This iOS build can join games hosted on Android or Windows.",
+    "ios_drive_unavailable": "Google Drive sign-in isn't configured for this iOS build."
+  },
+  "es": {
+    "ios_module_import_prompt": "Datos del juego importados. Selecciona el módulo del simulador de iOS para esta copia.",
+    "ios_host_unavailable": "Esta versión de iOS puede unirse a partidas alojadas en Android o Windows.",
+    "ios_drive_unavailable": "El inicio de sesión de Google Drive está pendiente de configurar en esta versión de iOS."
+  },
+  "fr": {
+    "ios_module_import_prompt": "Données du jeu importées. Sélectionnez le module du simulateur iOS pour cette copie.",
+    "ios_host_unavailable": "Cette version iOS peut rejoindre les parties hébergées sur Android ou Windows.",
+    "ios_drive_unavailable": "La connexion à Google Drive reste à configurer pour cette version iOS."
+  },
+  "de": {
+    "ios_module_import_prompt": "Spieldaten importiert. Wähle das iOS-Simulator-Modul für diese Kopie aus.",
+    "ios_host_unavailable": "Diese iOS-Version kann an Partien teilnehmen, die auf Android oder Windows gehostet werden.",
+    "ios_drive_unavailable": "Die Google-Drive-Anmeldung ist für diese iOS-Version noch nicht eingerichtet."
+  },
+  "it": {
+    "ios_module_import_prompt": "Dati di gioco importati. Seleziona il modulo del simulatore iOS per questa copia.",
+    "ios_host_unavailable": "Questa versione iOS può unirsi alle partite ospitate su Android o Windows.",
+    "ios_drive_unavailable": "L'accesso a Google Drive è ancora da configurare per questa versione iOS."
+  }
+}

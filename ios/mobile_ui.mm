@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "mobile_ui.h"
+#include "launcher_theme.h"
 #include "drive_auth.h"
 #include "drive_save.h"
 #include "private_game.h"
@@ -18,22 +19,13 @@
 #include "runtime/ddraw/android_hud.h"
 
 namespace {
+using namespace sacred_menu;
+
 constexpr int movementStick = 261, pointerStick = 262;
 constexpr NSUInteger maxControls = 24;
 const void* attachedControls = &attachedControls;
 
 NSUserDefaults* preferences() { return NSUserDefaults.standardUserDefaults; }
-
-NSDictionary* catalog() {
-    static NSDictionary* value;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSURL* resource = [NSBundle.mainBundle URLForResource:@"MobileCatalog" withExtension:@"json"];
-        NSData* data = resource ? [NSData dataWithContentsOfURL:resource] : nil;
-        value = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr] : @{};
-    });
-    return value;
-}
 
 NSString* language() {
     NSString* chosen = [preferences() stringForKey:@"launcher_language"];
@@ -43,8 +35,8 @@ NSString* language() {
     return catalog()[@"strings"][chosen ?: @"en"] ? chosen : @"en";
 }
 
-UIColor* panelColor() { return [UIColor colorWithRed:0.065 green:0.10 blue:0.085 alpha:1]; }
-UIColor* gold() { return [UIColor colorWithRed:0.86 green:0.70 blue:0.39 alpha:1]; }
+UIColor* gold() { return tone(@"GOLD"); }
+UIColor* panelColor() { return tone(@"PANEL"); }
 
 NSString* const layoutKeys[] = {@"touch_game", @"touch_inventory", @"touch_menus"};
 NSString* const layoutLabels[] = {@"touch_layout_game", @"touch_layout_inventory", @"touch_layout_menus"};
@@ -407,44 +399,11 @@ void sacred_ios_attach_controls(SDL_Window* window) {
 }
 
 namespace {
-UIButton* buttonTitle(NSString* title) {
-    UIButtonConfiguration* configuration = UIButtonConfiguration.tintedButtonConfiguration;
-    configuration.title = title;
-    configuration.baseForegroundColor = gold();
-    configuration.baseBackgroundColor = [gold() colorWithAlphaComponent:.15];
-    return [UIButton buttonWithConfiguration:configuration primaryAction:nil];
-}
-
-UILabel* label(NSString* text) {
-    UILabel* result = [[UILabel alloc] init];
-    result.text = text;
-    result.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    result.textColor = UIColor.whiteColor;
-    result.numberOfLines = 0;
-    return result;
-}
-
-UIButton* choiceButton(NSString* title, NSArray<UIAction*>* choices) {
-    UIButton* button = buttonTitle(title);
+UIButton* choiceButton(NSString* title, NSArray<UIAction*>* choices, ButtonStyle style = ButtonStyle::Normal) {
+    UIButton* button = action(title, nil, nil, style);
     button.menu = [UIMenu menuWithTitle:title children:choices];
     button.showsMenuAsPrimaryAction = YES;
     return button;
-}
-
-UIStackView* scrollStack(UIScrollView* scroll) {
-    UIStackView* stack = [[UIStackView alloc] init];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 9;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [scroll addSubview:stack];
-    [NSLayoutConstraint activateConstraints:@[
-        [stack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:12],
-        [stack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-12],
-        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:10],
-        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-10],
-        [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-24]
-    ]];
-    return stack;
 }
 
 void clearStack(UIStackView* stack) {
@@ -455,50 +414,70 @@ void clearStack(UIStackView* stack) {
 }
 
 UIButton* taskButton(NSString* title, void (^callback)()) {
-    UIButton* button = buttonTitle(title);
-    [button addAction:[UIAction actionWithHandler:^(__unused UIAction* sender) { callback(); }]
-      forControlEvents:UIControlEventTouchUpInside];
-    return button;
+    return action(title, nil, callback);
 }
 
-void addMeter(UIStackView* stack, NSString* name, int min, int max, int selected, void (^changed)(int)) {
-    UILabel* heading = label([NSString stringWithFormat:@"%@ · %d", name, selected]);
+void addMeter(UIStackView* stack, NSString* name, int min, int max, int selected, void (^changed)(int),
+              int step = 1, NSString* display = @"%d") {
+    UILabel* amount = note([NSString stringWithFormat:display, selected], 15);
+    amount.textColor = gold();
+    [amount setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [amount setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView* values = [[UIStackView alloc] initWithArrangedSubviews:@[caption(name), amount]];
+    values.alignment = UIStackViewAlignmentCenter;
+    values.spacing = 8;
     UISlider* slider = [[UISlider alloc] init];
     slider.minimumValue = min;
     slider.maximumValue = max;
     slider.value = selected;
     slider.accessibilityLabel = name;
     slider.minimumTrackTintColor = gold();
+    slider.maximumTrackTintColor = tone(@"LINE");
+    slider.thumbTintColor = gold();
+    [slider.heightAnchor constraintGreaterThanOrEqualToConstant:34].active = YES;
     __weak UISlider* weakSlider = slider;
     [slider addAction:[UIAction actionWithHandler:^(__unused UIAction* action) {
-        const int value = int(std::lround(weakSlider.value));
-        heading.text = [NSString stringWithFormat:@"%@ · %d", name, value];
+        const int value = int(std::lround(weakSlider.value / step)) * step;
+        amount.text = [NSString stringWithFormat:display, value];
+        weakSlider.accessibilityValue = amount.text;
         changed(value);
     }] forControlEvents:UIControlEventValueChanged];
-    [stack addArrangedSubview:heading];
+    slider.accessibilityValue = amount.text;
+    [stack addArrangedSubview:values];
     [stack addArrangedSubview:slider];
 }
 
-void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultValue) {
+void addSwitch(UIStackView* stack, NSString* name, BOOL enabled, void (^changed)(UISwitch*)) {
     UIStackView* row = [[UIStackView alloc] init];
     row.spacing = 8;
     row.alignment = UIStackViewAlignmentCenter;
-    [row addArrangedSubview:label(name)];
+    [row addArrangedSubview:caption(name)];
     UISwitch* toggle = [[UISwitch alloc] init];
-    toggle.on = [preferences() objectForKey:key] ? [preferences() boolForKey:key] : defaultValue;
+    toggle.on = enabled;
+    toggle.onTintColor = tone(@"LINE");
+    toggle.thumbTintColor = enabled ? gold() : tone(@"MUTED");
     toggle.accessibilityLabel = name;
     __weak UISwitch* weakToggle = toggle;
     [toggle addAction:[UIAction actionWithHandler:^(__unused UIAction* action) {
-        [preferences() setBool:weakToggle.on forKey:key];
+        changed(weakToggle);
+        weakToggle.thumbTintColor = weakToggle.on ? gold() : tone(@"MUTED");
     }] forControlEvents:UIControlEventValueChanged];
     [row addArrangedSubview:toggle];
+    [row.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
     [stack addArrangedSubview:row];
+}
+
+void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultValue) {
+    addSwitch(stack, name, [preferences() objectForKey:key] ? [preferences() boolForKey:key] : defaultValue,
+              ^(UISwitch* toggle) { [preferences() setBool:toggle.on forKey:key]; });
 }
 }
 
 @interface SacredControlEditor : UIViewController
 @property(nonatomic, strong) SacredTouchCanvas* canvas;
 @property(nonatomic, strong) UIStackView* controls;
+@property(nonatomic, strong) UIScrollView* editorPanel;
+@property(nonatomic, strong) UIStackView* editorToolbar;
 @property(nonatomic) int mode;
 @property(nonatomic) NSUInteger selection;
 - (void)reloadLayout;
@@ -508,34 +487,43 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
 @end
 
 @implementation SacredControlEditor
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskLandscape; }
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation { return UIInterfaceOrientationLandscapeRight; }
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.title = sacred_ios_text(@"customize_controls");
-    self.view.backgroundColor = panelColor();
-    self.selection = NSNotFound;
+    self.view.backgroundColor = color(0x11151c);
+    self.selection = layout(0).count ? 0 : NSNotFound;
     self.canvas = [[SacredTouchCanvas alloc] init];
     self.canvas.editing = YES;
-    self.canvas.backgroundColor = [UIColor colorWithRed:.11 green:.16 blue:.13 alpha:1];
     self.canvas.translatesAutoresizingMaskIntoConstraints = NO;
     UIScrollView* panel = [[UIScrollView alloc] init];
+    panel.backgroundColor = color(0x232936);
+    panel.layer.cornerRadius = 14;
     panel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.controls = scrollStack(panel);
+    self.editorPanel = panel;
+    self.controls = scrollContent(panel, 12, 700);
+    self.editorToolbar = [[UIStackView alloc] init];
+    self.editorToolbar.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:self.canvas];
     [self.view addSubview:panel];
+    [self.view addSubview:self.editorToolbar];
     UILayoutGuide* safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
         [self.canvas.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [self.canvas.topAnchor constraintEqualToAnchor:safe.topAnchor],
         [self.canvas.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
-        [panel.leadingAnchor constraintEqualToAnchor:self.canvas.trailingAnchor],
-        [panel.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-        [panel.topAnchor constraintEqualToAnchor:safe.topAnchor],
-        [panel.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
-        [panel.widthAnchor constraintGreaterThanOrEqualToConstant:240],
-        [panel.widthAnchor constraintLessThanOrEqualToConstant:310],
-        [self.canvas.widthAnchor constraintGreaterThanOrEqualToConstant:160]
+        [self.canvas.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+        [self.editorToolbar.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
+        [self.editorToolbar.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-8],
+        [self.editorToolbar.topAnchor constraintEqualToAnchor:safe.topAnchor constant:4],
+        [panel.centerXAnchor constraintEqualToAnchor:safe.centerXAnchor],
+        [panel.topAnchor constraintEqualToAnchor:self.editorToolbar.bottomAnchor constant:4],
+        [panel.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12],
+        [panel.widthAnchor constraintEqualToConstant:260]
     ]];
     __weak SacredControlEditor* weakEditor = self;
+    [self refreshToolbar];
     self.canvas.selected = ^(NSUInteger index) {
         weakEditor.selection = index;
         [weakEditor refreshEditor];
@@ -544,6 +532,19 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
         [weakEditor update:index fields:@{@"x": @(x), @"y": @(y)}];
     };
     [self reloadLayout];
+}
+
+- (void)refreshToolbar {
+    clearStack(self.editorToolbar);
+    __weak SacredControlEditor* editor = self;
+    [self.editorToolbar addArrangedSubview:taskButton(sacred_ios_text(self.editorPanel.hidden ? @"show_settings" : @"hide_settings"), ^{
+        editor.editorPanel.hidden = !editor.editorPanel.hidden;
+        [editor refreshToolbar];
+    })];
+    [self.editorToolbar addArrangedSubview:[[UIView alloc] init]];
+    [self.editorToolbar addArrangedSubview:taskButton(sacred_ios_text(@"done"), ^{
+        [editor dismissViewControllerAnimated:YES completion:nil];
+    })];
 }
 
 - (void)reloadLayout {
@@ -624,12 +625,22 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
 - (void)refreshEditor {
     clearStack(self.controls);
     __weak SacredControlEditor* editor = self;
+    NSArray* buttons = layout(self.mode);
+    NSString* selectionName = sacred_ios_text(@"touch_controls");
+    if (self.selection < buttons.count) {
+        NSDictionary* selected = buttons[self.selection];
+        selectionName = actionName([selected[@"action"] intValue], true);
+        const int second = [selected[@"second"] intValue];
+        if (second) selectionName = [selectionName stringByAppendingFormat:@" + %@", actionName(second, false)];
+    }
+    [self.controls addArrangedSubview:caption(selectionName)];
+    [self.controls addArrangedSubview:note(sacred_ios_text(@"control_editor_instruction"))];
     NSMutableArray* layouts = [NSMutableArray array];
     for (int i = 0; i < 3; i++) {
         [layouts addObject:[UIAction actionWithTitle:sacred_ios_text(layoutLabels[i]) image:nil identifier:nil
                                                handler:^(__unused UIAction* action) {
             editor.mode = i;
-            editor.selection = NSNotFound;
+            editor.selection = layout(i).count ? 0 : NSNotFound;
             [editor reloadLayout];
         }]];
     }
@@ -638,12 +649,11 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
         [self options:NO excluding:0 handler:^(int code) { [editor addAction:code combo:NO]; }])];
     [self.controls addArrangedSubview:choiceButton(sacred_ios_text(@"touch_add_combination"),
         [self options:YES excluding:0 handler:^(int code) { [editor addAction:code combo:YES]; }])];
-    NSArray* buttons = layout(self.mode);
     if (self.selection < buttons.count) {
         NSDictionary* item = buttons[self.selection];
         const int first = [item[@"action"] intValue];
         const int second = [item[@"second"] intValue];
-        [self.controls addArrangedSubview:choiceButton(actionName(first, true),
+        [self.controls addArrangedSubview:choiceButton(sacred_ios_text(@"touch_assign"),
             [self options:NO excluding:0 handler:^(int code) {
                 [editor update:editor.selection fields:@{@"action": @(code), @"second":
                     code <= sacred::android_middle_click && code != second ? @(second) : @0,
@@ -666,29 +676,29 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
         addMeter(self.controls, sacred_ios_text(@"control_size"), 42, 110, [item[@"size"] intValue], ^(int value) {
             [editor update:editor.selection fields:@{@"size": @(value)}];
             [editor.canvas loadMode:editor.mode];
-        });
+        }, 1, sacred_ios_text(@"control_size_value"));
         addMeter(self.controls, sacred_ios_text(@"control_opacity"), 25, 100, [item[@"opacity"] intValue], ^(int value) {
             [editor update:editor.selection fields:@{@"opacity": @(value)}];
             [editor.canvas loadMode:editor.mode];
-        });
+        }, 1, sacred_ios_text(@"percent_value"));
         [self.controls addArrangedSubview:taskButton(sacred_ios_text(@"touch_remove"), ^{
             NSMutableArray* remaining = [layout(editor.mode) mutableCopy];
             if (editor.selection >= remaining.count) return;
             [remaining removeObjectAtIndex:editor.selection];
             [preferences() setObject:remaining forKey:layoutKeys[editor.mode]];
-            editor.selection = NSNotFound;
+            editor.selection = remaining.count ? 0 : NSNotFound;
             [editor reloadLayout];
         })];
     }
     addToggle(self.controls, sacred_ios_text(@"touch_cursor_only"), @"cursor_only", NO);
-    [self.controls addArrangedSubview:taskButton(sacred_ios_text(@"touch_reset_layout"), ^{
+    [self.controls addArrangedSubview:taskButton(sacred_ios_text(@"reset"), ^{
         UIAlertController* confirm = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"touch_reset_layout")
                                                                          message:nil preferredStyle:UIAlertControllerStyleAlert];
         [confirm addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
         [confirm addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"reset") style:UIAlertActionStyleDefault
                                                    handler:^(__unused UIAlertAction* sender) {
             [preferences() removeObjectForKey:layoutKeys[editor.mode]];
-            editor.selection = NSNotFound;
+            editor.selection = layout(editor.mode).count ? 0 : NSNotFound;
             [editor reloadLayout];
         }]];
         [editor presentViewController:confirm animated:YES completion:nil];
@@ -711,14 +721,32 @@ void addChoice(UIStackView* stack, NSString* labelKey, NSString* storage, NSArra
     NSInteger saved = storedInt(storage, values[0].integerValue);
     NSMutableArray* actions = [NSMutableArray arrayWithCapacity:values.count];
     for (NSUInteger i = 0; i < values.count; i++) {
-        [actions addObject:[UIAction actionWithTitle:labels[i] image:nil identifier:nil handler:^(__unused UIAction* sender) {
+        UIAction* option = [UIAction actionWithTitle:labels[i] image:nil identifier:nil handler:^(__unused UIAction* sender) {
             [preferences() setObject:values[i] forKey:storage];
             refresh();
-        }]];
+        }];
+        option.state = saved == values[i].integerValue ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:option];
     }
     NSUInteger index = [values indexOfObject:@(saved)];
-    NSString* title = [NSString stringWithFormat:@"%@ · %@", sacred_ios_text(labelKey), labels[index == NSNotFound ? 0 : index]];
-    [stack addArrangedSubview:choiceButton(title, actions)];
+    [stack addArrangedSubview:caption(sacred_ios_text(labelKey))];
+    UIButton* button = choiceButton(labels[index == NSNotFound ? 0 : index], actions, ButtonStyle::Dropdown);
+    button.accessibilityIdentifier = [@"sacred.option." stringByAppendingString:storage];
+    button.accessibilityLabel = sacred_ios_text(labelKey);
+    button.accessibilityValue = labels[index == NSNotFound ? 0 : index];
+    [stack addArrangedSubview:button];
+}
+
+void addRadios(UIStackView* stack, NSArray<NSString*>* names, NSUInteger selected, void (^change)(NSUInteger)) {
+    UIStackView* group = [[UIStackView alloc] init];
+    group.axis = UILayoutConstraintAxisVertical;
+    for (NSUInteger i = 0; i < names.count; i++) {
+        UIButton* option = action(names[i], nil, ^{ change(i); }, ButtonStyle::Radio);
+        option.selected = i == selected;
+        if (option.selected) option.accessibilityTraits |= UIAccessibilityTraitSelected;
+        [group addArrangedSubview:option];
+    }
+    [stack addArrangedSubview:group];
 }
 
 NSArray<NSString*>* textKeys(NSArray<NSString*>* keys) {
@@ -830,14 +858,56 @@ BOOL saveGameProfileOptions() {
     }
     return [text writeToURL:config atomically:YES encoding:NSISOLatin1StringEncoding error:nullptr];
 }
+
+bool profileValue(NSString* key, NSString* field, BOOL fallback) {
+    if ([preferences() objectForKey:key]) return [preferences() boolForKey:key];
+    NSURL* root = storageRoot();
+    NSString* text = [NSString stringWithContentsOfURL:[root URLByAppendingPathComponent:@"profile/Settings.cfg"]
+                                            encoding:NSISOLatin1StringEncoding error:nullptr];
+    if (!text) text = [NSString stringWithContentsOfURL:[root URLByAppendingPathComponent:@"game/Settings.cfg"]
+                                               encoding:NSISOLatin1StringEncoding error:nullptr];
+    return text ? configuredValue(text, field, fallback ? @"1" : @"0").boolValue : fallback;
+}
+
+void addProfileToggle(UIStackView* group, NSString* labelKey, NSString* key, NSString* field, BOOL fallback,
+                      void (^failed)()) {
+    addSwitch(group, sacred_ios_text(labelKey), profileValue(key, field, fallback), ^(UISwitch* toggle) {
+        id previous = [preferences() objectForKey:key];
+        [preferences() setBool:toggle.on forKey:key];
+        if (saveGameProfileOptions()) return;
+        [preferences() setObject:previous forKey:key];
+        toggle.on = profileValue(key, field, fallback);
+        failed();
+    });
+}
+
+UITextField* addNetworkField(UIStackView* group, NSString* key, NSString* value, UIKeyboardType keyboard) {
+    [group addArrangedSubview:caption(sacred_ios_text(key))];
+    UITextField* field = [[UITextField alloc] init];
+    field.text = value;
+    field.accessibilityLabel = sacred_ios_text(key);
+    field.accessibilityIdentifier = [@"sacred.option." stringByAppendingString:key];
+    field.textColor = tone(@"TEXT");
+    field.tintColor = gold();
+    field.borderStyle = UITextBorderStyleRoundedRect;
+    field.backgroundColor = tone(@"INK");
+    field.keyboardType = keyboard;
+    field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    field.autocorrectionType = UITextAutocorrectionTypeNo;
+    [field.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [group addArrangedSubview:field];
+    return field;
+}
 }
 
 enum class ProfileImport { Heroes, Language, TexturePack };
+enum class Detail { None, OnlineGuide, Bindings };
 
 @interface SacredMobileSettings : UIViewController <UIDocumentPickerDelegate>
 @property(nonatomic, strong) UIStackView* form;
-@property(nonatomic) int section;
-@property(nonatomic) BOOL bindings;
+@property(nonatomic) NSInteger section;
+@property(nonatomic) Detail detail;
+@property(nonatomic, copy) void (^replaceModule)(void);
 @property(nonatomic) BOOL importingProfile;
 @property(nonatomic) ProfileImport importKind;
 @property(nonatomic, copy) NSString* importLanguage;
@@ -852,24 +922,18 @@ enum class ProfileImport { Heroes, Language, TexturePack };
 @implementation SacredMobileSettings
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = panelColor();
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-                                                                                           target:self action:@selector(close:)];
-    UIScrollView* scroll = [[UIScrollView alloc] init];
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:scroll];
-    UILayoutGuide* safe = self.view.safeAreaLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[
-        [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-        [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor]
-    ]];
-    self.form = scrollStack(scroll);
+    self.form = page(self.view);
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(appearanceChanged:) name:artworkChanged object:nil];
     [self render];
 }
 
-- (void)close:(__unused id)sender { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)appearanceChanged:(__unused NSNotification*)notification { [self render]; }
+
+- (void)openDetail:(Detail)detail {
+    self.detail = detail;
+    [self render];
+    [(UIScrollView*)self.form.superview setContentOffset:CGPointZero animated:NO];
+}
 
 - (void)finishBackupExport {
     if (self.exportedBackup) {
@@ -1011,206 +1075,365 @@ enum class ProfileImport { Heroes, Language, TexturePack };
     if (self.exportedBackup) [self finishBackupExport];
 }
 
-- (void)render {
-    clearStack(self.form);
-    self.title = sacred_ios_text(@"settings");
-    self.navigationItem.rightBarButtonItem.enabled = !self.importingProfile && !sacred_ios_drive_busy();
+- (void)showDisplay {
     __weak SacredMobileSettings* settings = self;
     void (^refresh)() = ^{ [settings render]; };
-    NSArray* sectionNames = textKeys(@[@"section_display", @"section_sound", @"section_online", @"section_controls",
-                                       @"section_gameplay", @"language"]);
-    NSMutableArray* sections = [NSMutableArray array];
-    for (NSUInteger i = 0; i < sectionNames.count; i++) {
-        [sections addObject:[UIAction actionWithTitle:sectionNames[i] image:nil identifier:nil handler:^(__unused UIAction* sender) {
-            settings.section = int(i);
-            settings.bindings = NO;
-            refresh();
-        }]];
+    NSDictionary* list = catalog()[@"choices"];
+    UIStackView* group = panel(self.form, sacred_ios_text(@"render_resolution"));
+    addChoice(group, @"render_height", @"render_height", list[@"HEIGHTS"],
+        @[sacred_ios_text(@"height_default"), @"900p", @"1080p", @"1200p", @"1440p", @"1600p", @"1800p",
+          @"2160p · UHD", sacred_ios_text(@"height_native")], refresh);
+    addChoice(group, @"aspect_ratio", @"render_aspect", list[@"ASPECTS"],
+        @[sacred_ios_text(@"aspect_auto"), @"16:9", @"16:10", @"21:9", sacred_ios_text(@"aspect_classic"), @"32:9"], refresh);
+    [group addArrangedSubview:note(sacred_ios_text(@"render_note"))];
+    rule(group);
+    [group addArrangedSubview:heading(sacred_ios_text(@"game_interface"))];
+    addChoice(group, @"hud_scale", @"ui_scale", list[@"UI_SCALES"],
+        textKeys(@[@"scale_auto", @"scale_original", @"scale_small", @"scale_large", @"scale_very_large"]), refresh);
+    [group addArrangedSubview:note(sacred_ios_text(@"scale_note"))];
+    rule(group);
+    [group addArrangedSubview:heading(sacred_ios_text(@"performance"))];
+    addChoice(group, @"fps_limit", @"frame_limit", list[@"FRAME_LIMITS"],
+        @[sacred_ios_text(@"fps_default"), @"30 FPS", @"45 FPS", @"90 FPS", @"120 FPS"], refresh);
+    addToggle(group, sacred_ios_text(@"show_fps"), @"show_fps", NO);
+    [group addArrangedSubview:note(sacred_ios_text(@"online_fps_note"))];
+
+    UIStackView* textures = panel(self.form, sacred_ios_text(@"textures"));
+    addChoice(textures, @"texture_scale", @"texture_scale", list[@"TEXTURE_SCALES"],
+        textKeys(@[@"original", @"enhanced_2", @"enhanced_3", @"enhanced_4"]), refresh);
+    [textures addArrangedSubview:note(sacred_ios_text(@"texture_scale_note"))];
+    if (sacred_ios_installed_pack(storageRoot())) {
+        int count = int(storedInt(@"texture_pack_count", 0)), largest = int(storedInt(@"texture_pack_largest", 0));
+        [textures addArrangedSubview:note([NSString stringWithFormat:sacred_ios_text(@"pack_details"), count, largest])];
+        addToggle(textures, sacred_ios_text(@"use_texture_pack"), @"texture_pack_enabled", YES);
     }
-    [self.form addArrangedSubview:choiceButton(sectionNames[self.section], sections)];
-    if (self.section == 0) {
-        NSDictionary* list = catalog()[@"choices"];
-        addChoice(self.form, @"render_height", @"render_height", list[@"HEIGHTS"],
-            @[sacred_ios_text(@"height_default"), @"900p", @"1080p", @"1200p", @"1440p", @"1600p", @"1800p",
-              @"2160p · UHD", sacred_ios_text(@"height_native")], refresh);
-        addChoice(self.form, @"aspect_ratio", @"render_aspect", list[@"ASPECTS"],
-            @[sacred_ios_text(@"aspect_auto"), @"16:9", @"16:10", @"21:9", sacred_ios_text(@"aspect_classic"), @"32:9"], refresh);
-        addChoice(self.form, @"hud_scale", @"ui_scale", list[@"UI_SCALES"],
-            textKeys(@[@"scale_auto", @"scale_original", @"scale_small", @"scale_large", @"scale_very_large"]), refresh);
-        addChoice(self.form, @"fps_limit", @"frame_limit", list[@"FRAME_LIMITS"],
-            @[sacred_ios_text(@"fps_default"), @"30 FPS", @"45 FPS", @"90 FPS", @"120 FPS"], refresh);
-        addToggle(self.form, sacred_ios_text(@"show_fps"), @"show_fps", NO);
-        addChoice(self.form, @"texture_scale", @"texture_scale", list[@"TEXTURE_SCALES"],
-            textKeys(@[@"original", @"enhanced_2", @"enhanced_3", @"enhanced_4"]), refresh);
-        if (sacred_ios_installed_pack(storageRoot())) {
-            const int count = int(storedInt(@"texture_pack_count", 0));
-            const int largest = int(storedInt(@"texture_pack_largest", 0));
-            NSString* details = [NSString stringWithFormat:sacred_ios_text(@"pack_details"), count, largest];
-            [self.form addArrangedSubview:label(details)];
-            addToggle(self.form, sacred_ios_text(@"use_texture_pack"), @"texture_pack_enabled", YES);
-        }
-        [self.form addArrangedSubview:label(sacred_ios_text(@"pack_format_note"))];
-        if (self.importingProfile && self.importKind == ProfileImport::TexturePack) {
-            [self.form addArrangedSubview:label(sacred_ios_text(@"importing_pack"))];
+    const BOOL importing = self.importingProfile && self.importKind == ProfileImport::TexturePack;
+    UIButton* pack = action(sacred_ios_text(importing ? @"importing_pack" : @"import_4k_pack"), @"IMPORT", ^{
+        [settings chooseProfileFiles:ProfileImport::TexturePack language:nil];
+    });
+    pack.enabled = !importing;
+    [textures addArrangedSubview:pack];
+    [textures addArrangedSubview:note(sacred_ios_text(@"pack_format_note"))];
+}
+
+- (void)showSound {
+    UIStackView* group = panel(self.form, sacred_ios_text(@"volumes"));
+    for (NSString* key in @[@"game_volume", @"voice_volume", @"mic_gain"]) {
+        int maximum = [key isEqualToString:@"mic_gain"] ? 200 : 100;
+        addMeter(group, sacred_ios_text(key), 0, maximum, int(storedInt(key, 100)), ^(int value) {
+            [preferences() setInteger:value forKey:key];
+        }, 5, sacred_ios_text(@"percent_value"));
+    }
+    [group addArrangedSubview:note(sacred_ios_text(@"mic_zero_note"))];
+    rule(group);
+    [group addArrangedSubview:heading(sacred_ios_text(@"proximity_voice"))];
+    __weak SacredMobileSettings* settings = self;
+    addRadios(group, textKeys(@[@"voice_off", @"push_to_talk", @"voice_always"]), storedInt(@"voice_mode", 0), ^(NSUInteger index) {
+        [preferences() setInteger:index forKey:@"voice_mode"];
+        [settings render];
+    });
+    [group addArrangedSubview:note(sacred_ios_text(@"voice_modes_note"))];
+}
+
+- (void)showOnline {
+    __weak SacredMobileSettings* settings = self;
+    UIStackView* network = panel(self.form, sacred_ios_text(@"private_network"));
+    [network addArrangedSubview:action(sacred_ios_text(@"online_guide"), @"ONLINE", ^{ [settings openDetail:Detail::OnlineGuide]; })];
+    NSString* vpnAddress = sacred_ios_vpn_address();
+    [network addArrangedSubview:caption(sacred_ios_text(vpnAddress ? @"tailscale_online" : @"tailscale_offline"))];
+    if (vpnAddress) {
+        [network addArrangedSubview:note([NSString stringWithFormat:sacred_ios_text(@"phone_address"), vpnAddress], 14)];
+        [network addArrangedSubview:taskButton(sacred_ios_text(@"copy_address"), ^{
+            UIPasteboard.generalPasteboard.string = vpnAddress;
+        })];
+    }
+    UIStackView* defaults = panel(self.form, sacred_ios_text(@"join_address"));
+    UITextField* host = addNetworkField(defaults, @"server_address_hint", sacred_ios_saved_host(), UIKeyboardTypeURL);
+    UITextField* port = addNetworkField(defaults, @"tcp_port", sacred_ios_saved_port(), UIKeyboardTypeNumberPad);
+    NSArray<NSString*>* names = sacred_ios_difficulties();
+    __block NSUInteger difficulty = sacred_ios_saved_difficulty();
+    [defaults addArrangedSubview:caption(sacred_ios_text(@"guest_difficulty"))];
+    UIButton* guest = action(names[difficulty], nil, nil, ButtonStyle::Dropdown);
+    guest.accessibilityLabel = sacred_ios_text(@"guest_difficulty");
+    guest.accessibilityValue = names[difficulty];
+    guest.showsMenuAsPrimaryAction = YES;
+    guest.changesSelectionAsPrimaryAction = YES;
+    __weak UIButton* weakGuest = guest;
+    NSMutableArray<UIAction*>* choices = [NSMutableArray array];
+    for (NSUInteger i = 0; i < names.count; i++) {
+        UIAction* option = [UIAction actionWithTitle:names[i] image:nil identifier:nil handler:^(__unused UIAction* sender) {
+            difficulty = i;
+            UIButton* button = weakGuest;
+            UIButtonConfiguration* selection = button.configuration;
+            selection.title = names[i];
+            button.configuration = selection;
+            button.accessibilityValue = names[i];
+        }];
+        option.state = i == difficulty ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [choices addObject:option];
+    }
+    guest.menu = [UIMenu menuWithTitle:@"" options:UIMenuOptionsSingleSelection children:choices];
+    [defaults addArrangedSubview:guest];
+    UILabel* result = note(@"");
+    [defaults addArrangedSubview:taskButton(sacred_ios_text(@"save_connection"), ^{
+        NSString* error = sacred_ios_save_connection(host.text, port.text, static_cast<unsigned>(difficulty));
+        result.text = sacred_ios_text(error ?: @"connection_saved");
+        result.textColor = tone(error ? @"ERROR" : @"MUTED");
+        if (!error) {
+            host.text = sacred_ios_saved_host();
+            port.text = sacred_ios_saved_port();
+            [settings.view endEditing:YES];
         } else {
-            [self.form addArrangedSubview:taskButton(sacred_ios_text(@"import_4k_pack"), ^{
-                [settings chooseProfileFiles:ProfileImport::TexturePack language:nil];
-            })];
+            [([error isEqualToString:@"invalid_address"] ? host : port) becomeFirstResponder];
         }
-    } else if (self.section == 1) {
-        addMeter(self.form, sacred_ios_text(@"game_volume"), 0, 100, int(storedInt(@"game_volume", 100)), ^(int value) {
-            [preferences() setInteger:value forKey:@"game_volume"];
-        });
-        addChoice(self.form, @"proximity_voice", @"voice_mode", @[@0, @1, @2],
-            textKeys(@[@"voice_off", @"push_to_talk", @"voice_always"]), refresh);
-        addMeter(self.form, sacred_ios_text(@"voice_volume"), 0, 100, int(storedInt(@"voice_volume", 100)), ^(int value) {
-            [preferences() setInteger:value forKey:@"voice_volume"];
-        });
-        addMeter(self.form, sacred_ios_text(@"mic_gain"), 0, 200, int(storedInt(@"mic_gain", 100)), ^(int value) {
-            [preferences() setInteger:value forKey:@"mic_gain"];
-        });
-        [self.form addArrangedSubview:label(sacred_ios_text(@"voice_modes_note"))];
-    } else if (self.section == 2) {
-        NSString* vpnAddress = sacred_ios_vpn_address();
-        [self.form addArrangedSubview:label(sacred_ios_text(vpnAddress ? @"tailscale_online" : @"tailscale_offline"))];
-        if (vpnAddress) {
-            [self.form addArrangedSubview:label(vpnAddress)];
-            [self.form addArrangedSubview:taskButton(sacred_ios_text(@"copy_address"), ^{
-                UIPasteboard.generalPasteboard.string = vpnAddress;
-            })];
-        }
-        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"join_address"), ^{
-            sacred_ios_configure_join(settings, refresh);
-        })];
-        for (NSString* key in @[@"online_guide_local", @"online_guide_remote", @"online_guide_troubleshoot"]) {
-            [self.form addArrangedSubview:label(sacred_ios_text(key))];
-        }
-    } else if (self.section == 3 && !self.bindings) {
-        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"customize_controls"), ^{
-            [settings.navigationController pushViewController:[[SacredControlEditor alloc] init] animated:YES];
-        })];
-        addToggle(self.form, sacred_ios_text(@"control_vibration"), @"haptic_controls", NO);
-        addToggle(self.form, sacred_ios_text(@"physical_controller"), @"physical_controller", NO);
-        [self.form addArrangedSubview:label(sacred_ios_text(@"pad_sticks"))];
-        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"pad_bindings"), ^{
-            settings.bindings = YES;
-            refresh();
-        })];
-    } else if (self.section == 3) {
-        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"pad_reset"), ^{
-            [preferences() removeObjectForKey:@"pad_bindings"];
-            refresh();
-        })];
-        NSArray* bindingActions = catalog()[@"bindings"];
-        NSDictionary* saved = [preferences() dictionaryForKey:@"pad_bindings"];
-        for (NSString* buttonId in padButtonOrder()) {
-            NSMutableArray* choices = [NSMutableArray array];
-            NSString* selected = sacred_ios_text(@"pad_default");
-            for (NSDictionary* action in bindingActions) {
-                NSString* value = action[@"value"];
-                if ([value isEqualToString:saved[buttonId]]) selected = padLabel(action);
-                [choices addObject:[UIAction actionWithTitle:padLabel(action) image:nil identifier:nil
-                                                    handler:^(__unused UIAction* sender) {
-                    NSMutableDictionary* updated = [[preferences() dictionaryForKey:@"pad_bindings"] mutableCopy]
-                        ?: [NSMutableDictionary dictionary];
-                    if ([value isEqualToString:@"default"]) [updated removeObjectForKey:buttonId];
-                    else updated[buttonId] = value;
-                    [preferences() setObject:updated forKey:@"pad_bindings"];
-                    refresh();
-                }]];
-            }
-            NSString* caption = [NSString stringWithFormat:@"%@ · %@", padButtons()[buttonId], selected];
-            [self.form addArrangedSubview:choiceButton(caption, choices)];
-        }
-    } else if (self.section == 4) {
-        addToggle(self.form, sacred_ios_text(@"tap_attack"), @"tap_attack", YES);
-        addToggle(self.form, sacred_ios_text(@"auto_defense"), @"auto_defense", YES);
-        addToggle(self.form, sacred_ios_text(@"autosave"), @"autosave", YES);
-        addToggle(self.form, sacred_ios_text(@"show_potions"), @"show_potions", YES);
-        addToggle(self.form, sacred_ios_text(@"pickup_loot"), @"auto_pickup", NO);
-        [self.form addArrangedSubview:label(sacred_ios_text(@"underworld_heroes_note"))];
-        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"underworld_heroes_import"), ^{
-            [settings chooseProfileFiles:ProfileImport::Heroes language:nil];
-        })];
-        if (sacred_ios_drive_available()) {
-            [self.form addArrangedSubview:label(sacred_ios_text(@"drive_note"))];
-            [self.form addArrangedSubview:label(sacred_ios_drive_status())];
-            if (!sacred_ios_drive_busy()) {
-                if (sacred_ios_drive_linked()) {
-                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_sync"), ^{
-                        sacred_ios_drive_run(storageRoot(), false, refresh);
-                        refresh();
-                    })];
-                    if (sacred_ios_drive_conflicts().count) {
-                        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_resolve"), ^{ [settings chooseDriveConflict]; })];
-                    }
-                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_disconnect"), ^{
-                        sacred_ios_drive_disconnect();
-                        refresh();
-                    })];
-                } else {
-                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_connect"), ^{
-                        sacred_ios_drive_connect(settings, storageRoot(), refresh);
-                        refresh();
-                    })];
-                }
-                if (sacred_ios_drive_has_backups(storageRoot())) {
-                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_export"), ^{ [settings exportDriveBackups]; })];
-                }
-            }
-        }
-    } else {
-        NSArray* values = @[@"system", @"en", @"fr", @"de", @"it", @"es"];
-        NSArray* names = @[sacred_ios_text(@"language_system"), @"English", @"Français", @"Deutsch", @"Italiano", @"Español"];
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, result.text);
+    })];
+    [defaults addArrangedSubview:result];
+    rule(defaults);
+    [defaults addArrangedSubview:caption(sacred_ios_text(@"host_difficulty"))];
+    UIButton* unsupported = action(names[0], nil, nil, ButtonStyle::Dropdown);
+    unsupported.enabled = NO;
+    unsupported.accessibilityLabel = sacred_ios_text(@"host_difficulty");
+    [defaults addArrangedSubview:unsupported];
+    [defaults addArrangedSubview:note(sacred_ios_text(@"ios_host_unavailable"))];
+}
+
+- (void)showOnlineGuide {
+    [self.form addArrangedSubview:heading(sacred_ios_text(@"online_guide"), 30)];
+    for (NSString* key in @[@"online_guide_local", @"online_guide_remote", @"online_guide_troubleshoot"]) {
+        UIStackView* block = panel(self.form, sacred_ios_text([key stringByAppendingString:@"_title"]));
+        UILabel* instructions = note(sacred_ios_text(key), 15);
+        instructions.textColor = tone(@"TEXT");
+        [block addArrangedSubview:instructions];
+    }
+}
+
+- (void)profileError {
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:nil message:sacred_ios_text(@"profile_save_error")
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"close") style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)showControls {
+    UIStackView* group = panel(self.form, sacred_ios_text(@"touch_controls"));
+    [group addArrangedSubview:note(sacred_ios_text(@"control_editor_note"))];
+    __weak SacredMobileSettings* settings = self;
+    [group addArrangedSubview:action(sacred_ios_text(@"customize_controls"), @"CONTROLS", ^{
+        SacredControlEditor* editor = [[SacredControlEditor alloc] init];
+        editor.modalPresentationStyle = UIModalPresentationFullScreen;
+        [settings presentViewController:editor animated:YES completion:nil];
+    })];
+    addToggle(group, sacred_ios_text(@"control_vibration"), @"haptic_controls", NO);
+    rule(group);
+    [group addArrangedSubview:heading(@"Xbox / PlayStation")];
+    addProfileToggle(group, @"physical_controller", @"physical_controller", @"GAMEPAD", NO, ^{ [settings profileError]; });
+    [group addArrangedSubview:note(sacred_ios_text(@"pad_sticks"))];
+    [group addArrangedSubview:action(sacred_ios_text(@"pad_bindings"), @"CONTROLS", ^{ [settings openDetail:Detail::Bindings]; })];
+}
+
+- (void)showBindings {
+    [self.form addArrangedSubview:heading(sacred_ios_text(@"pad_bindings"), 30)];
+    UIStackView* group = panel(self.form);
+    [group addArrangedSubview:note(sacred_ios_text(@"pad_bindings_hint"))];
+    __weak SacredMobileSettings* settings = self;
+    [group addArrangedSubview:taskButton(sacred_ios_text(@"pad_reset"), ^{
+        [preferences() removeObjectForKey:@"pad_bindings"];
+        [settings render];
+    })];
+    NSArray* bindingActions = catalog()[@"bindings"];
+    NSDictionary* saved = [preferences() dictionaryForKey:@"pad_bindings"];
+    for (NSString* buttonId in padButtonOrder()) {
         NSMutableArray* choices = [NSMutableArray array];
-        NSString* selected = [preferences() stringForKey:@"launcher_language"] ?: @"system";
-        for (NSUInteger i = 0; i < values.count; i++) {
-            [choices addObject:[UIAction actionWithTitle:names[i] image:nil identifier:nil handler:^(__unused UIAction* sender) {
-                [preferences() setObject:values[i] forKey:@"launcher_language"];
-                refresh();
-            }]];
+        NSString* selected = sacred_ios_text(@"pad_default");
+        NSString* binding = saved[buttonId] ?: @"default";
+        for (NSDictionary* mapping in bindingActions) {
+            NSString* value = mapping[@"value"];
+            const bool active = [value isEqualToString:binding];
+            if (active) selected = padLabel(mapping);
+            UIAction* option = [UIAction actionWithTitle:padLabel(mapping) image:nil identifier:nil
+                                               handler:^(__unused UIAction* sender) {
+                NSMutableDictionary* updated = [[preferences() dictionaryForKey:@"pad_bindings"] mutableCopy]
+                    ?: [NSMutableDictionary dictionary];
+                if ([value isEqualToString:@"default"]) [updated removeObjectForKey:buttonId];
+                else updated[buttonId] = value;
+                [preferences() setObject:updated forKey:@"pad_bindings"];
+                [settings render];
+            }];
+            option.state = active ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [choices addObject:option];
         }
-        NSUInteger index = [values indexOfObject:selected];
-        [self.form addArrangedSubview:choiceButton(names[index == NSNotFound ? 0 : index], choices)];
-        NSURL* root = storageRoot();
-        NSMutableArray* gameChoices = [NSMutableArray arrayWithObject:
-            [UIAction actionWithTitle:sacred_ios_text(@"game_language_original") image:nil identifier:nil
-                             handler:^(__unused UIAction* sender) {
-                [preferences() setObject:@"0" forKey:@"game_language"];
-                refresh();
-            }]];
-        NSArray* codes = gameLanguages();
-        NSArray* descriptions = gameLanguageLabels();
-        NSMutableArray* imports = [NSMutableArray array];
-        NSString* gameSelected = [preferences() stringForKey:@"game_language"];
-        NSString* gameTitle = sacred_ios_text(@"game_language_original");
-        for (NSUInteger i = 0; i < codes.count; i++) {
-            NSString* code = codes[i];
-            [imports addObject:[UIAction actionWithTitle:descriptions[i] image:nil identifier:nil
-                                                 handler:^(__unused UIAction* sender) {
-                [settings chooseProfileFiles:ProfileImport::Language language:code];
-            }]];
-            if (!languageAvailable(root, code)) continue;
-            if ([gameSelected isEqualToString:code]) gameTitle = descriptions[i];
-            [gameChoices addObject:[UIAction actionWithTitle:descriptions[i] image:nil identifier:nil
-                                                      handler:^(__unused UIAction* sender) {
-                [preferences() setObject:code forKey:@"game_language"];
-                refresh();
-            }]];
+        [group addArrangedSubview:caption(padButtons()[buttonId])];
+        UIButton* button = choiceButton(selected, choices, ButtonStyle::Dropdown);
+        button.accessibilityLabel = padButtons()[buttonId];
+        button.accessibilityValue = selected;
+        button.accessibilityIdentifier = [@"sacred.pad." stringByAppendingString:buttonId];
+        [group addArrangedSubview:button];
+    }
+}
+
+- (void)addDriveButton:(UIStackView*)group key:(NSString*)key action:(void (^)())callback {
+    UIButton* button = action(sacred_ios_text(key), @"IMPORT", callback);
+    button.enabled = sacred_ios_drive_available() && !sacred_ios_drive_busy();
+    button.accessibilityIdentifier = [@"sacred.option." stringByAppendingString:key];
+    [group addArrangedSubview:button];
+}
+
+- (void)showGameplay {
+    UIStackView* group = panel(self.form, sacred_ios_text(@"combat"));
+    addToggle(group, sacred_ios_text(@"tap_attack"), @"tap_attack", YES);
+    [group addArrangedSubview:note(sacred_ios_text(@"tap_attack_note"))];
+    addToggle(group, sacred_ios_text(@"auto_defense"), @"auto_defense", YES);
+    [group addArrangedSubview:note(sacred_ios_text(@"auto_defense_note"))];
+    rule(group);
+    [group addArrangedSubview:heading(sacred_ios_text(@"game_options"))];
+    __weak SacredMobileSettings* settings = self;
+    void (^profileFailed)() = ^{ [settings profileError]; };
+    addProfileToggle(group, @"autosave", @"autosave", @"AUTOSAVE", YES, profileFailed);
+    addProfileToggle(group, @"show_potions", @"show_potions", @"SHOWPOTIONS", YES, profileFailed);
+    addProfileToggle(group, @"pickup_loot", @"auto_pickup", @"AUTO_PICKUP", NO, profileFailed);
+    [group addArrangedSubview:note(sacred_ios_text(@"loot_note"))];
+    rule(group);
+    [group addArrangedSubview:heading(sacred_ios_text(@"underworld_heroes"))];
+    [group addArrangedSubview:note(sacred_ios_text(@"underworld_heroes_note"))];
+    [group addArrangedSubview:action(sacred_ios_text(@"underworld_heroes_import"), @"IMPORT", ^{
+        [settings chooseProfileFiles:ProfileImport::Heroes language:nil];
+    })];
+    rule(group);
+    [group addArrangedSubview:heading(sacred_ios_text(@"drive_title"))];
+    [group addArrangedSubview:note(sacred_ios_text(@"drive_note"))];
+    const bool drive = sacred_ios_drive_available();
+    [group addArrangedSubview:note(drive ? sacred_ios_drive_status() : sacred_ios_text(@"ios_drive_unavailable"))];
+    void (^refresh)() = ^{ [settings render]; };
+    if (drive && sacred_ios_drive_linked()) {
+        [self addDriveButton:group key:@"drive_sync" action:^{
+            sacred_ios_drive_run(storageRoot(), false, refresh);
+            refresh();
+        }];
+        if (sacred_ios_drive_conflicts().count) {
+            [self addDriveButton:group key:@"drive_resolve" action:^{ [settings chooseDriveConflict]; }];
         }
-        [self.form addArrangedSubview:choiceButton(gameTitle, gameChoices)];
-        [self.form addArrangedSubview:label(sacred_ios_text(@"game_language_note"))];
-        [self.form addArrangedSubview:choiceButton(sacred_ios_text(@"game_language_import"), imports)];
+        [self addDriveButton:group key:@"drive_disconnect" action:^{
+            sacred_ios_drive_disconnect();
+            refresh();
+        }];
+    } else {
+        [self addDriveButton:group key:@"drive_connect" action:^{
+            sacred_ios_drive_connect(settings, storageRoot(), refresh);
+            refresh();
+        }];
+    }
+    if (sacred_ios_drive_has_backups(storageRoot())) {
+        UIButton* export = action(sacred_ios_text(@"drive_export"), @"IMPORT", ^{ [settings exportDriveBackups]; });
+        export.enabled = !sacred_ios_drive_busy() && !self.importingProfile;
+        [group addArrangedSubview:export];
+    }
+    if (self.replaceModule) {
+        void (^replace)(void) = self.replaceModule;
+        [group addArrangedSubview:action(sacred_ios_text(@"module_choose"), @"IMPORT", ^{
+            [settings dismissViewControllerAnimated:YES completion:replace];
+        })];
+    }
+}
+
+- (void)showLanguages {
+    UIStackView* group = panel(self.form, sacred_ios_text(@"launcher_language"));
+    NSArray* values = @[@"system", @"en", @"fr", @"de", @"it", @"es"];
+    NSArray* names = @[sacred_ios_text(@"language_system"), @"English", @"Français", @"Deutsch", @"Italiano", @"Español"];
+    NSString* selected = [preferences() stringForKey:@"launcher_language"] ?: @"system";
+    NSUInteger selectedIndex = [values indexOfObject:selected];
+    __weak SacredMobileSettings* settings = self;
+    addRadios(group, names, selectedIndex == NSNotFound ? 0 : selectedIndex, ^(NSUInteger index) {
+        [preferences() setObject:values[index] forKey:@"launcher_language"];
+        [NSNotificationCenter.defaultCenter postNotificationName:languageChanged object:nil];
+        [settings render];
+    });
+    [group addArrangedSubview:heading(sacred_ios_text(@"game_language"))];
+    NSURL* root = storageRoot();
+    NSMutableArray* available = [NSMutableArray arrayWithObject:@"0"];
+    NSMutableArray* gameNames = [NSMutableArray arrayWithObject:sacred_ios_text(@"game_language_original")];
+    NSArray* codes = gameLanguages();
+    NSArray* descriptions = gameLanguageLabels();
+    NSMutableArray* imports = [NSMutableArray array];
+    for (NSUInteger i = 0; i < codes.count; i++) {
+        NSString* code = codes[i];
+        [imports addObject:[UIAction actionWithTitle:descriptions[i] image:nil identifier:nil
+                                             handler:^(__unused UIAction* sender) {
+            [settings chooseProfileFiles:ProfileImport::Language language:code];
+        }]];
+        if (languageAvailable(root, code)) {
+            [available addObject:code];
+            [gameNames addObject:descriptions[i]];
+        }
+    }
+    NSUInteger gameSelected = [available indexOfObject:([preferences() stringForKey:@"game_language"] ?: @"0")];
+    addRadios(group, gameNames, gameSelected == NSNotFound ? 0 : gameSelected, ^(NSUInteger index) {
+        id previous = [preferences() objectForKey:@"game_language"];
+        [preferences() setObject:available[index] forKey:@"game_language"];
+        if (!saveGameProfileOptions()) {
+            [preferences() setObject:previous forKey:@"game_language"];
+            [settings profileError];
+        }
+        [settings render];
+    });
+    [group addArrangedSubview:note(sacred_ios_text(@"game_language_note"))];
+    UIButton* import = action(sacred_ios_text(@"game_language_import"), @"IMPORT");
+    import.menu = [UIMenu menuWithTitle:sacred_ios_text(@"game_language_import") children:imports];
+    import.showsMenuAsPrimaryAction = YES;
+    [group addArrangedSubview:import];
+}
+
+- (void)render {
+    clearStack(self.form);
+    NSArray<NSDictionary*>* sections = catalog()[@"sections"];
+    __weak SacredMobileSettings* settings = self;
+    if (self.detail != Detail::None) {
+        backButton(self.form, sacred_ios_text(sections[self.section][@"label"]), ^{
+            [settings openDetail:Detail::None];
+        });
+        if (self.detail == Detail::OnlineGuide) [self showOnlineGuide];
+        else [self showBindings];
+        return;
+    }
+    backButton(self.form, sacred_ios_text(@"home"), ^{
+        if (!settings.importingProfile && !sacred_ios_drive_busy()) [settings dismissViewControllerAnimated:YES completion:nil];
+    });
+    [self.form addArrangedSubview:heading(sacred_ios_text(@"settings"), 32)];
+    NSMutableArray<UIView*>* tabs = [NSMutableArray array];
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        NSString* labelKey = sections[i][@"label"];
+        UIButton* tab = action(sacred_ios_text(labelKey), nil, ^{
+            settings.section = i;
+            [settings openDetail:Detail::None];
+        }, ButtonStyle::Tab);
+        tab.selected = NSInteger(i) == self.section;
+        if (tab.selected) tab.accessibilityTraits |= UIAccessibilityTraitSelected;
+        tab.accessibilityIdentifier = [@"sacred.tab." stringByAppendingString:labelKey];
+        [tabs addObject:tab];
+        if (tabs.count == 3) {
+            [self.form addArrangedSubview:row(tabs, 5)];
+            [tabs removeAllObjects];
+        }
+    }
+    switch (self.section) {
+    case 0: [self showDisplay]; break;
+    case 1: [self showSound]; break;
+    case 2: [self showOnline]; break;
+    case 3: [self showControls]; break;
+    case 4: [self showGameplay]; break;
+    case 5: [self showLanguages]; break;
+    default: break;
     }
 }
 @end
 
-void sacred_ios_show_settings(UIViewController* presenter) {
+void sacred_ios_show_settings(UIViewController* presenter, NSInteger section, void (^replaceModule)(void)) {
     SacredMobileSettings* settings = [[SacredMobileSettings alloc] init];
-    UINavigationController* navigation = [[UINavigationController alloc] initWithRootViewController:settings];
-    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
-    navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    [presenter presentViewController:navigation animated:YES completion:nil];
+    settings.section = section;
+    settings.replaceModule = replaceModule;
+    settings.modalPresentationStyle = UIModalPresentationFullScreen;
+    settings.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [presenter presentViewController:settings animated:YES completion:nil];
 }
 
 std::vector<std::string> sacred_ios_option_arguments() {

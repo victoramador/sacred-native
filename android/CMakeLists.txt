@@ -202,7 +202,7 @@ if(SACRED_BUILD_GAME)
     if(SACRED_HOST_IOS)
         set_source_files_properties("${SACRED_IOS_MOBILE_CATALOG}" PROPERTIES
             GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
-        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}"
+        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}" "${SACRED_IOS_LAUNCHER_THEME}"
             "${SACRED_IOS_PRIVATE_GAME}" "${SACRED_IOS_PROFILE_IMPORT}" "${SACRED_IOS_TEXTURE_PACK}"
             "${SACRED_IOS_PROXIMITY_VOICE}" "${SACRED_IOS_DRIVE_SAVE}" "${SACRED_IOS_DRIVE_AUTH}"
             "${SACRED_IOS_MOBILE_CATALOG}")
@@ -235,6 +235,7 @@ if(SACRED_BUILD_GAME)
             "-framework QuartzCore"
             "-framework OpenGLES"
             "-framework CoreGraphics"
+            "-framework CoreText"
             "-framework AudioToolbox"
             "-framework AVFoundation"
             "-framework GameController"
