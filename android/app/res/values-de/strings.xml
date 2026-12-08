@@ -278,4 +278,13 @@
     <string name="underworld_heroes_import">Helden importieren</string>
     <string name="underworld_heroes_imported">Helden importiert (%1$d). Belegte Plätze wurden beibehalten.</string>
     <string name="underworld_heroes_error">Helden konnten nicht importiert werden. Wähle gültige HEROxx.PAX-Dateien.</string>
+    <string name="touch_layout_game">Spiellayout</string>
+    <string name="touch_layout_inventory">Inventarlayout</string>
+    <string name="touch_layout_menus">Menülayout</string>
+    <string name="touch_layout_select">Touchlayout auswählen</string>
+    <string name="touch_add_combination">Kombination hinzufügen</string>
+    <string name="touch_second_action">Zweite Aktion</string>
+    <string name="touch_single_action">Einzelaktion</string>
+    <string name="touch_reset_layout">Standardsteuerung für dieses Layout wiederherstellen?</string>
+    <string name="touch_target_attack">Gezielter normaler Angriff</string>
 </resources>

@@ -1187,6 +1187,7 @@ void WindowHost::pump(const SDL_Event* initial) {
 
             if (event.kind != HostEventKind::FocusLost) {
                 event.buttons = input_.buttons;
+                event.mouse_modifiers = (input_.keys.test(16) ? 4u : 0u) | (input_.keys.test(17) ? 8u : 0u);
             }
 
             if (qa_input_log()) {
@@ -1593,6 +1594,7 @@ void WindowHost::deliver_pad(HostEvent event) {
 
         input_.window = event.window;
         event.buttons = input_.buttons;
+        event.mouse_modifiers = (input_.keys.test(16) ? 4u : 0u) | (input_.keys.test(17) ? 8u : 0u);
         if (event.kind == HostEventKind::MouseMove && !events_.empty() &&
             events_.back().kind == HostEventKind::MouseMove && events_.back().window == event.window) {
             events_.back() = std::move(event);
@@ -1638,8 +1640,22 @@ void WindowHost::pad_wheel(int notches) {
 
 #ifdef __ANDROID__
 void WindowHost::android_control(int action, int phase_value) {
-    const auto phase = AndroidControlPhase(phase_value);
     if (android_gamepad_background_ || !android_gamepad_focused_) return;
+    const auto phase = AndroidControlPhase(phase_value);
+    const int first = action & android_control_mask;
+    const int second = action >> android_control_bits;
+    const auto now = std::chrono::steady_clock::now();
+    if (second && (phase == AndroidControlPhase::Release || phase == AndroidControlPhase::Cancel)) {
+        android_control_part(second, phase_value, now);
+        android_control_part(first, phase_value, now);
+    } else {
+        android_control_part(first, phase_value, now);
+        if (second) android_control_part(second, phase_value, now);
+    }
+}
+
+void WindowHost::android_control_part(int action, int phase_value, std::chrono::steady_clock::time_point now) {
+    const auto phase = AndroidControlPhase(phase_value);
     if (action == android_wheel_up || action == android_wheel_down) {
         if (phase == AndroidControlPhase::Press || phase == AndroidControlPhase::Tap) {
             pad_wheel(action == android_wheel_up ? 1 : -1);
@@ -1650,7 +1666,7 @@ void WindowHost::android_control(int action, int phase_value) {
     auto active = android_control_presses_.find(action);
     if (phase == AndroidControlPhase::Release || phase == AndroidControlPhase::Cancel) {
         if (active == android_control_presses_.end() || active->second.fingers == 0) return;
-        if (--active->second.fingers == 0 && phase == AndroidControlPhase::Cancel) {
+        if (--active->second.fingers == 0 && (phase == AndroidControlPhase::Cancel || active->second.minimum <= now)) {
             android_control_edge(action, false);
             android_control_presses_.erase(active);
         }
@@ -1665,7 +1681,7 @@ void WindowHost::android_control(int action, int phase_value) {
     // Sacred polls input once per frame. Keep a quick tap visible even if both edges came in together.
     android_control_presses_.insert_or_assign(action, AndroidTouchPress{
         phase == AndroidControlPhase::Press ? 1 : 0,
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(100)});
+        now + std::chrono::milliseconds(100)});
     android_control_edge(action, true);
 }
 
@@ -1711,12 +1727,16 @@ void WindowHost::release_taps() {
         pad_button(SDL_BUTTON_LEFT, false);
     }
 
-    for (auto press = android_control_presses_.begin(); press != android_control_presses_.end();) {
-        if (press->second.fingers == 0 && press->second.minimum <= now_android) {
-            android_control_edge(press->first, false);
-            press = android_control_presses_.erase(press);
-        } else {
-            ++press;
+    // Let a short modifier chord release its keys and mouse buttons before releasing its modifiers.
+    for (bool modifiers : {false, true}) {
+        for (auto press = android_control_presses_.begin(); press != android_control_presses_.end();) {
+            const bool is_modifier = press->first >= 16 && press->first <= 18;
+            if (is_modifier == modifiers && press->second.fingers == 0 && press->second.minimum <= now_android) {
+                android_control_edge(press->first, false);
+                press = android_control_presses_.erase(press);
+            } else {
+                ++press;
+            }
         }
     }
 #endif

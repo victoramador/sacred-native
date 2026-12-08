@@ -455,7 +455,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
         const float dt = last_ns_ ? std::clamp(float(now - last_ns_) * 1e-9f, 0.0f, 0.1f) : 0.0f;
         last_ns_ = now;
 #ifdef __ANDROID__
-        if (update_android_ability(control, now, allow_legacy_movement)) return;
+        if (update_android_target_click(control, now, allow_legacy_movement)) return;
 #endif
         GamepadState pad = host_.gamepad_state();
 #ifdef __ANDROID__
@@ -1421,7 +1421,7 @@ uint32_t creature_of(Control& control, uint32_t manager, uint32_t id) {
 }
 
 #ifdef __ANDROID__
-bool GamepadPlay::find_ability_target(Control& control, Aim& aim, bool& attacking) {
+bool GamepadPlay::find_android_target(Control& control, Aim& aim, bool& attacking) {
     Memory& memory = control.memory;
     const auto& layout = walk_addresses(reference_layout_);
     const uint32_t actor = controlled(control, layout);
@@ -1465,10 +1465,10 @@ bool GamepadPlay::find_ability_target(Control& control, Aim& aim, bool& attackin
     return aim.id != 0;
 }
 
-bool GamepadPlay::update_android_ability(Control& control, uint64_t now, bool world_ui) {
-    const bool requested = take_android_ability();
-    auto& click = ability_click_;
-    if (!requested && !click.target) return false;
+bool GamepadPlay::update_android_target_click(Control& control, uint64_t now, bool world_ui) {
+    auto& click = target_click_;
+    const auto requested = click.target ? AndroidTargetAction::None : take_android_target_action();
+    if (requested == AndroidTargetAction::None && !click.target) return false;
 
     const bool world_frame = world_ui && !control.transferring() &&
         main_loop_present(control, reference_layout_ ? main_loop_flip_return : scred1_flip_return);
@@ -1477,19 +1477,19 @@ bool GamepadPlay::update_android_ability(Control& control, uint64_t now, bool wo
         if (click.release_ns && world_frame && now < click.release_ns) return true;
         const bool pointer_still_aimed = input.x == click.x && input.y == click.y;
         if (click.release_ns) {
-            host_.pad_button(3, false);
+            host_.pad_button(click.button, false);
         } else if (world_frame && pointer_still_aimed && !(input.buttons & 3u)) {
             Aim latest;
             bool attacking = false;
-            if (find_ability_target(control, latest, attacking) && latest.id == click.target) {
-                // Update the cursor if the enemy moved since the previous frame, then dispatch the normal right click.
+            if (find_android_target(control, latest, attacking) && latest.id == click.target) {
+                // Re-aim if the enemy moved since the previous frame before dispatching the click.
                 pointer(int(std::lround(latest.x)), int(std::lround(latest.y)));
                 click.x = set_x_;
                 click.y = set_y_;
                 host_.pad_pointer(click.x, click.y);
-                host_.pad_button(3, true);
+                host_.pad_button(click.button, true);
                 click.release_ns = now + 100'000'000;
-                log_("TOUCH_ABILITY target=" + std::to_string(click.target) +
+                log_(std::string(click.button == 1 ? "TOUCH_ATTACK target=" : "TOUCH_ABILITY target=") + std::to_string(click.target) +
                      (click.attacking ? " attacker" : " nearest"));
                 return true;
             }
@@ -1502,11 +1502,11 @@ bool GamepadPlay::update_android_ability(Control& control, uint64_t now, bool wo
     if (!world_frame || (input.buttons & 3u)) return false;
     Aim aim;
     bool attacking = false;
-    if (!find_ability_target(control, aim, attacking)) return false;
+    if (!find_android_target(control, aim, attacking)) return false;
     if (walking_) stop_walk(control, true);
     sync_cursor();
     pointer(int(std::lround(aim.x)), int(std::lround(aim.y)));
-    click = {aim.id, set_x_, set_y_, input.x, input.y, attacking, 0};
+    click = {aim.id, set_x_, set_y_, input.x, input.y, attacking, requested == AndroidTargetAction::Attack ? 1 : 3, 0};
     return true;
 }
 #endif

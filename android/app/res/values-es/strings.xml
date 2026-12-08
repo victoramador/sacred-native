@@ -278,4 +278,13 @@
     <string name="underworld_heroes_import">Importar héroes</string>
     <string name="underworld_heroes_imported">Héroes importados (%1$d). Se han conservado las ranuras ocupadas.</string>
     <string name="underworld_heroes_error">No se pudieron importar los héroes. Elige archivos HEROxx.PAX válidos.</string>
+    <string name="touch_layout_game">Diseño de partida</string>
+    <string name="touch_layout_inventory">Diseño de inventario</string>
+    <string name="touch_layout_menus">Diseño de menús</string>
+    <string name="touch_layout_select">Elegir diseño táctil</string>
+    <string name="touch_add_combination">Añadir botón combinado</string>
+    <string name="touch_second_action">Segunda acción</string>
+    <string name="touch_single_action">Una sola acción</string>
+    <string name="touch_reset_layout">¿Restaurar los controles predeterminados de este diseño?</string>
+    <string name="touch_target_attack">Ataque normal dirigido</string>
 </resources>

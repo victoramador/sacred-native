@@ -2,6 +2,8 @@
 
 namespace sacred {
 constexpr int android_control_event = 0x53414352;
+constexpr int android_control_bits = 9;
+constexpr int android_control_mask = (1 << android_control_bits) - 1;
 
 // Codes below 256 are Windows virtual keys. Keep the touch action codes in sync with TouchActions.java.
 enum AndroidControl {
@@ -11,7 +13,10 @@ enum AndroidControl {
     android_wheel_up,
     android_wheel_down,
     android_auto_ability = 263,
+    android_target_attack,
 };
+
+enum class AndroidTargetAction { None, Ability, Attack };
 
 enum class AndroidControlPhase {
     Release,
@@ -26,5 +31,5 @@ struct AndroidStick {
 };
 
 AndroidStick android_stick(int index);
-bool take_android_ability();
+AndroidTargetAction take_android_target_action();
 }

@@ -196,7 +196,8 @@ void Menu::translate_events() {
         const uint32_t position = uint32_t(event.y) << 16 | (uint32_t(event.x) & 0xffff);
         // Button flags as they were when the event happened, not when the guest got around to it.
         auto buttons = [&] {
-            return (event.buttons & 1 ? 1u : 0u) | (event.buttons & 2 ? 2u : 0u) | (event.buttons & 4 ? 0x10u : 0u);
+            return (event.buttons & 1 ? 1u : 0u) | (event.buttons & 2 ? 2u : 0u) | (event.buttons & 4 ? 0x10u : 0u) |
+                   event.mouse_modifiers;
         };
         switch (event.kind) {
         case HostEventKind::MouseMove:
@@ -216,7 +217,7 @@ void Menu::translate_events() {
             break;
         }
         case HostEventKind::Wheel:
-            post(wm_mousewheel, uint32_t(int16_t(notches * 120)) << 16, position);
+            post(wm_mousewheel, (uint32_t(int16_t(notches * 120)) << 16) | buttons(), position);
             break;
         case HostEventKind::KeyDown:
         case HostEventKind::KeyUp: {
