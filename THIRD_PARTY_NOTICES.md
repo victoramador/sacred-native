@@ -16,6 +16,12 @@ their license next to the code; all of them are compatible with GPL-3.0.
 The Android build uses SDL2 (zlib) and FreeType (FTL).
 Every bundle carries their license texts under `licenses/`; the bundle scripts fail if one is missing.
 
+The iOS launcher includes Noto Serif (SIL Open Font License 1.1) and Roboto
+(Apache License 2.0) from Android Open Source Project revision `android-16.0.0_r1`.
+The original license files accompany the fonts in `ios/launcher_fonts/` and in the app bundle.
+[Noto Serif source](https://android.googlesource.com/platform/external/noto-fonts/+/refs/tags/android-16.0.0_r1/notoserif/)
+· [Roboto source](https://android.googlesource.com/platform/external/roboto-fonts/+/refs/tags/android-16.0.0_r1/).
+
 The Android launcher uses the Google Play services authorization client
 (`com.google.android.gms:play-services-auth:22.0.0`). Gradle resolves it and its AndroidX
 dependencies from [Google Maven](https://maven.google.com/) and Maven Central. The APK includes

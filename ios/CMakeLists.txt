@@ -48,6 +48,12 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Info.plist" "${SACRED_IOS_PLIST}" @O
 set(SACRED_IOS_IMPORT "${CMAKE_CURRENT_SOURCE_DIR}/import_game.mm")
 set(SACRED_IOS_MOBILE_UI "${CMAKE_CURRENT_SOURCE_DIR}/mobile_ui.mm")
 set(SACRED_IOS_LAUNCHER_THEME "${CMAKE_CURRENT_SOURCE_DIR}/launcher_theme.mm")
+set(SACRED_IOS_LAUNCHER_FONTS
+    "${CMAKE_CURRENT_SOURCE_DIR}/launcher_fonts/NotoSerif-Regular.ttf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/launcher_fonts/NotoSerif-Bold.ttf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/launcher_fonts/NotoSerif-NOTICE.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/launcher_fonts/RobotoStatic-Regular.ttf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/launcher_fonts/Roboto-NOTICE.txt")
 set(SACRED_IOS_PRIVATE_GAME "${CMAKE_CURRENT_SOURCE_DIR}/private_game.mm")
 set(SACRED_IOS_PROFILE_IMPORT "${CMAKE_CURRENT_SOURCE_DIR}/profile_import.mm")
 set(SACRED_IOS_TEXTURE_PACK "${CMAKE_CURRENT_SOURCE_DIR}/texture_pack.mm")

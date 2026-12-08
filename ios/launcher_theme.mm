@@ -53,15 +53,20 @@ NSString* fontName(NSURL* url) {
 }
 
 UIFont* gameFont(NSString* text, CGFloat size, bool title) {
-    NSString* name = title ? titleFont : bodyFont;
-    if (title && [text rangeOfString:@"[^\\x00-\\x7F]" options:NSRegularExpressionSearch].location != NSNotFound) {
-        // The original Carolingia font has broken accented letters. Android switches these headings to Antiqua.
-        name = bodyFont;
-        title = false;
+    NSCharacterSet* letters = NSCharacterSet.letterCharacterSet;
+    for (NSUInteger i = 0; title && i < text.length; i++) {
+        unichar character = [text characterAtIndex:i];
+        // Android switches headings containing accented letters to Antiqua after importing the game.
+        if (character > 127 && [letters characterIsMember:character]) title = false;
     }
+    NSString* name = title ? titleFont : bodyFont;
     UIFont* imported = name ? [UIFont fontWithName:name size:size] : nil;
     if (imported) return imported;
-    return [UIFont fontWithName:title ? @"Georgia-Bold" : @"Georgia" size:size] ?: [UIFont systemFontOfSize:size];
+    return [UIFont fontWithName:title ? @"NotoSerif-Bold" : @"NotoSerif" size:size] ?: [UIFont systemFontOfSize:size];
+}
+
+UIFont* systemText(CGFloat size) {
+    return [UIFont fontWithName:@"RobotoStatic-Regular" size:size] ?: [UIFont systemFontOfSize:size];
 }
 
 UIImage* croppedImage(NSString* key, NSDictionary* spec, const sacred::PixelImage& image) {
@@ -329,7 +334,7 @@ UILabel* heading(NSString* text, CGFloat size) {
 }
 
 UILabel* caption(NSString* text) { return textLabel(text, gameFont(text, 16, false), tone(@"TEXT")); }
-UILabel* note(NSString* text, CGFloat size) { return textLabel(text, [UIFont systemFontOfSize:size], tone(@"MUTED")); }
+UILabel* note(NSString* text, CGFloat size) { return textLabel(text, systemText(size), tone(@"MUTED")); }
 
 void rule(UIStackView* group) {
     UIView* line = [[UIView alloc] init];
@@ -345,7 +350,7 @@ UIButton* action(NSString* title, NSString* symbol, void (^callback)(), ButtonSt
     const bool tab = style == ButtonStyle::Tab;
     const bool radio = style == ButtonStyle::Radio;
     const bool dropdown = style == ButtonStyle::Dropdown;
-    UIFont* font = radio || dropdown ? [UIFont systemFontOfSize:15] : gameFont(title, primary ? 22 : tab ? 13 : 16, false);
+    UIFont* font = radio || dropdown ? systemText(15) : gameFont(title, primary ? 22 : tab ? 13 : 16, false);
     UIImage* artwork = buttonIcon(symbol);
     UIButtonConfiguration* configuration = UIButtonConfiguration.plainButtonConfiguration;
     configuration.title = title;

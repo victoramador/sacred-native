@@ -112,6 +112,9 @@ jobs:
         run: |
           app=$(find build/ios-sim -type d -name 'SacredNative.app')
           test -d "$app"
+          for font in NotoSerif-Regular.ttf NotoSerif-Bold.ttf RobotoStatic-Regular.ttf; do
+              test -s "$app/$font"
+          done
           logs="$RUNNER_TEMP/ios-smoke"
           mkdir -p "$logs"
           xcrun nm -gjU "$app/SacredNative" > "$RUNNER_TEMP/runtime-symbols.txt"
@@ -144,6 +147,7 @@ jobs:
           xcrun simctl launch --stdout="$logs/stdout.txt" --stderr="$logs/stderr.txt" "$uuid" dev.sacredgold.ios
           for attempt in {1..15}; do
             if grep -Fxq 'IOS_IMPORT ready' "$logs/stderr.txt"; then
+              sleep 1
               xcrun simctl io "$uuid" screenshot "$logs/screenshot.png"
               test -s "$logs/screenshot.png"
               exit 0
