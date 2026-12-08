@@ -8,9 +8,6 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#if defined(SACRED_MOBILE_INPUT) && defined(__APPLE__)
-#include <netinet/tcp_fsm.h>
-#endif
 #include <sys/ioctl.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -165,9 +162,11 @@ bool Winsock::has_connected_ipv4_peer(uint32_t address, uint16_t port) {
 
         // A TCP peer address can still be available after the connection starts closing.
 #ifdef __APPLE__
+        // Darwin's TCP_CONNECTION_INFO uses the XNU TCP state values. The iOS SDK omits tcp_fsm.h.
+        constexpr uint8_t darwin_tcp_established = 4;
         tcp_connection_info info{};
         length = sizeof(info);
-        if (::getsockopt(fd, IPPROTO_TCP, TCP_CONNECTION_INFO, &info, &length) == 0 && info.tcpi_state == TCPS_ESTABLISHED) {
+        if (::getsockopt(fd, IPPROTO_TCP, TCP_CONNECTION_INFO, &info, &length) == 0 && info.tcpi_state == darwin_tcp_established) {
             return true;
         }
 #else
