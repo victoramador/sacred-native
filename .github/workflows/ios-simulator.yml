@@ -71,7 +71,7 @@ jobs:
             -I android -I android/third_party/recomp-kit/runtime -I android/third_party/bochs \
             -I "$RUNNER_TEMP/sacred-deps/SDL2-2.32.10/include" android/runtime/modules/main.cpp \
             android/runtime/win32/winsock.cpp android/runtime/ddraw/android_hud.cpp \
-            android/runtime/ddraw/surfaces.cpp android/runtime/ddraw/texture_pack.cpp
+            android/runtime/ddraw/surfaces.cpp android/runtime/ddraw/texture_pack.cpp android/platform/renderer_gl.cpp
       - name: Check iOS save changes and conflicts with a local fixture
         run: |
           xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -framework Foundation \

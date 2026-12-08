@@ -3,6 +3,9 @@
 #include "letterbox.h"
 #include "../runtime/process/memory.h"
 #include <SDL.h>
+#ifdef __IPHONEOS__
+#include <SDL_syswm.h>
+#endif
 #if defined(__ANDROID__)
 #include <GLES3/gl32.h>
 #define glClearDepth glClearDepthf
@@ -735,7 +738,7 @@ public:
 
     void erase(uint32_t argb) override {
         current();
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, drawable_framebuffer());
         glDisable(GL_SCISSOR_TEST);
         glClearColor(float((argb >> 16) & 255) / 255, float((argb >> 8) & 255) / 255, float(argb & 255) / 255,
                      float(argb >> 24) / 255);
@@ -1761,7 +1764,7 @@ public:
 #endif
         forget();
         glBindFramebuffer(GL_READ_FRAMEBUFFER, value.framebuffer);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawable_framebuffer());
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -2168,6 +2171,18 @@ private:
         std::fprintf(stderr, "FRAME_CAPTURE path=%s source=scaled_surface_storage\n", path.c_str());
     }
 
+    GLuint drawable_framebuffer() const {
+#ifdef __IPHONEOS__
+        // UIKit presents an SDL-owned framebuffer, which can be replaced when the view changes size.
+        SDL_SysWMinfo info{};
+        SDL_VERSION(&info.version);
+        if (SDL_GetWindowWMInfo(window_, &info) && info.subsystem == SDL_SYSWM_UIKIT) {
+            return info.info.uikit.framebuffer;
+        }
+#endif
+        return 0;
+    }
+
     void save_capture(const std::string& path) {
         current();
         int width = 0, height = 0;
@@ -2177,11 +2192,12 @@ private:
         }
 
         std::vector<uint8_t> pixels(size_t(width) * height * 4), top(pixels.size());
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        const GLuint framebuffer = drawable_framebuffer();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         GLint previous = 0;
         glGetIntegerv(GL_READ_BUFFER, &previous);
 #ifdef SACRED_GL_ES
-        glReadBuffer(GL_BACK);
+        glReadBuffer(framebuffer ? GL_COLOR_ATTACHMENT0 : GL_BACK);
 #else
         GLboolean double_buffer = GL_FALSE;
         glGetBooleanv(GL_DOUBLEBUFFER, &double_buffer);
