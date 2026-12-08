@@ -278,4 +278,20 @@
     <string name="underworld_heroes_import">Helden importieren</string>
     <string name="underworld_heroes_imported">Helden importiert (%1$d). Belegte Plätze wurden beibehalten.</string>
     <string name="underworld_heroes_error">Helden konnten nicht importiert werden. Wähle gültige HEROxx.PAX-Dateien.</string>
+    <string name="touch_layout_game">Spiellayout</string>
+    <string name="touch_layout_inventory">Inventarlayout</string>
+    <string name="touch_layout_menus">Menülayout</string>
+    <string name="touch_layout_select">Touchlayout auswählen</string>
+    <string name="touch_add_combination">Kombination hinzufügen</string>
+    <string name="touch_second_action">Zweite Aktion</string>
+    <string name="touch_single_action">Einzelaktion</string>
+    <string name="touch_reset_layout">Standardsteuerung für dieses Layout wiederherstellen?</string>
+    <string name="touch_target_attack">Gezielter normaler Angriff</string>
+    <string name="drive_resolve">Spielstandkonflikte lösen</string>
+    <string name="drive_resolve_slot">Wähle die Version für %1$s</string>
+    <string name="drive_version_device">Spielstand dieses Geräts</string>
+    <string name="drive_version_remote">Drive-Version %1$d · %2$s</string>
+    <string name="drive_resolve_confirm">Diese Version wird zum aktiven Spielstand auf den verbundenen Geräten. Die anderen Versionen bleiben in Drive und in den Sicherungskopien erhalten.</string>
+    <string name="drive_resolved">Version ausgewählt. Noch %3$d Spielstände mit Konflikten.</string>
+    <string name="drive_conflict_changed">Der Spielstand hat sich während der Auswahl geändert. Synchronisiere erneut, um die aktuellen Versionen zu sehen.</string>
 </resources>

@@ -293,6 +293,16 @@ namespace SacredWindows
                         new[] { ChoiceOf("system", T("automatic")) }.Concat(LauncherText.Languages.Select((code, index) =>
                             ChoiceOf(code, LauncherText.LanguageNames[index]))), ChangeLanguage);
                     Note(T("language_hint"));
+                    if (game.CanSelectGameLanguage)
+                    {
+                        string[] codes = { "US", "SP", "FR", "DE", "IT" };
+                        string original = game.OriginalLanguageCode();
+                        var languages = new[] { ChoiceOf("original", T("game_language_original")) }.Concat(
+                            codes.Select((code, index) => ChoiceOf(code, LauncherText.LanguageNames[index]))
+                                .Where(choice => choice.Value != original && game.HasGameText(choice.Value)));
+                        Select("game_language", "game_language", languages);
+                        Note(T("game_language_hint"));
+                    }
                     break;
             }
         }
@@ -875,17 +885,17 @@ namespace SacredWindows
         private void Select(string key, string label, IEnumerable<Choice> choices)
         {
             if (!options.ContainsKey(key)) return;
-            Pick(label, options[key], choices, value => Change(key, value));
+            PickLabel(T(label), options[key], choices, value => Change(key, value), false);
         }
 
         private void Pick(string label, string current, IEnumerable<Choice> choices, Action<string> change)
         {
-            PickLabel(T(label), current, choices, change);
+            PickLabel(T(label), current, choices, change, label == "language_label");
         }
 
-        private void PickLabel(string label, string current, IEnumerable<Choice> choices, Action<string> change)
+        private void PickLabel(string label, string current, IEnumerable<Choice> choices, Action<string> change, bool whilePlaying = false)
         {
-            var pick = new ComboBox { IsEnabled = !occupied || (gameOpen && page == "language") };
+            var pick = new ComboBox { IsEnabled = !occupied || (gameOpen && whilePlaying) };
             var rows = choices.ToList();
             var selected = rows.FirstOrDefault(choice => choice.Value == current);
             if (selected == null) { selected = ChoiceOf(current, current); rows.Add(selected); }

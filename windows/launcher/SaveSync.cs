@@ -13,11 +13,15 @@ namespace SacredWindows
     {
         internal readonly string Slot, Hash, Parent, Id;
         internal readonly long Sequence;
+        internal readonly string[] Parents;
         internal string Key { get { return Sequence.ToString(CultureInfo.InvariantCulture) + "." + Hash; } }
 
-        internal SaveVersion(string slot, string hash, string parent, long sequence, string id)
+        internal SaveVersion(string slot, string hash, string parent, long sequence, string id,
+            IEnumerable<string> mergeParents = null)
         {
             Slot = slot; Hash = hash; Parent = parent; Sequence = sequence; Id = id;
+            Parents = (string.IsNullOrEmpty(parent) ? Enumerable.Empty<string>() : new[] { parent })
+                .Concat(mergeParents ?? Enumerable.Empty<string>()).Distinct(StringComparer.Ordinal).ToArray();
         }
     }
 
@@ -37,7 +41,10 @@ namespace SacredWindows
     static class SaveSync
     {
         internal const int MaxSave = 32 * 1024 * 1024;
-        internal static readonly Regex Slot = new Regex(@"^(GAME[0-9]{2}\.PAK|HERO[0-9]{2}\.PAX)$", RegexOptions.CultureInvariant);
+        internal const int MaxAdditionalParents = 25;
+        internal static readonly Regex Slot = new Regex(
+            @"^(GAME[0-9]{2}\.PAK|HERO[0-9]{2}\.PAX|SAVE[0-9]{2}\.PAK|GAMEF[0-9]\.PAK)$",
+            RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         internal static readonly Regex Hash = new Regex(@"^[0-9a-f]{64}$", RegexOptions.CultureInvariant);
         internal static readonly Regex Key = new Regex(@"^[1-9][0-9]{0,8}\.[0-9a-f]{64}$", RegexOptions.CultureInvariant);
 
@@ -49,15 +56,24 @@ namespace SacredWindows
 
         private static bool DescendsFrom(SaveVersion head, string anchor, Dictionary<string, SaveVersion> history)
         {
-            SaveVersion current = head;
-            for (int i = 0; i <= history.Count; i++)
+            var pending = new Queue<string>();
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            pending.Enqueue(head.Key);
+            while (pending.Count != 0)
             {
-                if (current.Key == anchor || current.Parent == anchor) return true;
-                SaveVersion previous;
-                if (!history.TryGetValue(current.Parent, out previous) || previous.Sequence >= current.Sequence) return false;
-                current = previous;
+                var key = pending.Dequeue();
+                if (key == anchor) return true;
+                SaveVersion version;
+                if (visited.Add(key) && history.TryGetValue(key, out version))
+                    foreach (var parent in version.Parents) pending.Enqueue(parent);
             }
             return false;
+        }
+
+        internal static bool ValidParent(string key, long sequence)
+        {
+            return Key.IsMatch(key ?? "") &&
+                long.Parse(key.Substring(0, key.IndexOf('.')), CultureInfo.InvariantCulture) < sequence;
         }
 
         private static string Anchor(string path)
@@ -100,9 +116,71 @@ namespace SacredWindows
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
 
+        private static string RecoveryFileName(string slot, string hash)
+        {
+            int dot = slot.IndexOf('.');
+            string stem = dot > 0 ? slot.Substring(0, dot) : slot;
+            return stem + "-" + hash.Substring(0, Math.Min(16, hash.Length)) + ".bak";
+        }
+
         private static string BackupPath(string state, string slot, string hash)
         {
-            return Path.Combine(state, "recovery", slot + "." + hash + ".bak");
+            return Path.Combine(state, "recovery", RecoveryFileName(slot, hash));
+        }
+
+        private static bool PreferPath(string candidatePath, string currentPath)
+        {
+            string candidateDir = Path.GetFileName(Path.GetDirectoryName(candidatePath)) ?? "";
+            string currentDir = Path.GetFileName(Path.GetDirectoryName(currentPath)) ?? "";
+            if (string.Equals(candidateDir, "SAVE", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(currentDir, "SAVE", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.Equals(candidateDir, "SAVE", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(currentDir, "SAVE", StringComparison.OrdinalIgnoreCase)) return false;
+            return File.GetLastWriteTimeUtc(candidatePath) >= File.GetLastWriteTimeUtc(currentPath);
+        }
+
+        internal static string GameFolder(string saveFolderOrGame)
+        {
+            string leaf = Path.GetFileName(saveFolderOrGame.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (string.Equals(leaf, "save", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(leaf, "SAVE", StringComparison.OrdinalIgnoreCase))
+            {
+                string parent = Path.GetDirectoryName(saveFolderOrGame);
+                if (!string.IsNullOrEmpty(parent)) return parent;
+            }
+            return saveFolderOrGame;
+        }
+
+        internal static Dictionary<string, string> LocalFiles(string gameFolder)
+        {
+            gameFolder = GameFolder(gameFolder);
+            var files = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string folderName in new[] { "save", "SAVE" })
+            {
+                string folder = Path.Combine(gameFolder, folderName);
+                if (!Directory.Exists(folder)) continue;
+                foreach (string path in Directory.GetFiles(folder))
+                {
+                    var name = Path.GetFileName(path).ToUpperInvariant();
+                    if (!Slot.IsMatch(name)) continue;
+                    if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("An ambiguous save file was found.");
+                    string existing;
+                    if (!files.TryGetValue(name, out existing) || PreferPath(path, existing))
+                        files[name] = path;
+                }
+            }
+            return files;
+        }
+
+        internal static string WriteFolder(string gameFolder)
+        {
+            gameFolder = GameFolder(gameFolder);
+            string upper = Path.Combine(gameFolder, "SAVE");
+            if (Directory.Exists(upper)) return upper;
+            string lower = Path.Combine(gameFolder, "save");
+            Directory.CreateDirectory(lower);
+            return lower;
         }
 
         private static byte[] CheckedDownload(ISaveCloud store, SaveVersion version)
@@ -121,23 +199,15 @@ namespace SacredWindows
                 var result = new SyncResult();
                 var account = Path.Combine(state, Digest(Encoding.UTF8.GetBytes(store.Account)));
                 var cloud = store.List().GroupBy(item => item.Slot).ToDictionary(group => group.Key, group => group.ToList());
-                Directory.CreateDirectory(saveFolder);
-                var files = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (string path in Directory.GetFiles(saveFolder))
-                {
-                    var name = Path.GetFileName(path).ToUpperInvariant();
-                    if (!Slot.IsMatch(name)) continue;
-                    if (files.ContainsKey(name) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                        throw new IOException("An ambiguous save file was found.");
-                    files[name] = path;
-                }
+                var files = LocalFiles(saveFolder);
+                string writeFolder = WriteFolder(saveFolder);
 
                 foreach (string slot in files.Keys.Union(cloud.Keys).OrderBy(name => name, StringComparer.Ordinal))
                 {
                     List<SaveVersion> versions;
                     if (!cloud.TryGetValue(slot, out versions)) versions = new List<SaveVersion>();
                     var history = versions.GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First());
-                    var parents = new HashSet<string>(versions.Select(item => item.Parent));
+                    var parents = new HashSet<string>(versions.SelectMany(item => item.Parents));
                     var heads = history.Values.Where(item => !parents.Contains(item.Key)).ToList();
                     var distinct = heads.GroupBy(item => item.Hash).Select(group => group.OrderByDescending(item => item.Sequence).First()).ToList();
                     string path;
@@ -158,7 +228,7 @@ namespace SacredWindows
                         var remote = distinct[0];
                         byte[] incoming = CheckedDownload(store, remote);
                         if (local != null) WriteAtomic(BackupPath(state, slot, localHash), local);
-                        WriteAtomic(path ?? Path.Combine(saveFolder, slot), incoming);
+                        WriteAtomic(path ?? Path.Combine(writeFolder, slot), incoming);
                         WriteAtomic(anchorPath, Encoding.ASCII.GetBytes(remote.Key));
                         result.Received++;
                         continue;

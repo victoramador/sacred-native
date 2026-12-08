@@ -261,7 +261,10 @@ public final class GameActivity extends SDLActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         updateVoiceState(hasFocus);
         super.onWindowFocusChanged(hasFocus);
-        if (!hasFocus && mLayout != null) sendControl(TouchActions.AUTO_ABILITY, TouchControls.CANCEL);
+        if (!hasFocus && mLayout != null) {
+            sendControl(TouchActions.AUTO_ABILITY, TouchControls.CANCEL);
+            sendControl(TouchActions.TARGET_ATTACK, TouchControls.CANCEL);
+        }
     }
 
     @Override

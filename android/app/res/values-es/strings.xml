@@ -278,4 +278,20 @@
     <string name="underworld_heroes_import">Importar héroes</string>
     <string name="underworld_heroes_imported">Héroes importados (%1$d). Se han conservado las ranuras ocupadas.</string>
     <string name="underworld_heroes_error">No se pudieron importar los héroes. Elige archivos HEROxx.PAX válidos.</string>
+    <string name="touch_layout_game">Diseño de partida</string>
+    <string name="touch_layout_inventory">Diseño de inventario</string>
+    <string name="touch_layout_menus">Diseño de menús</string>
+    <string name="touch_layout_select">Elegir diseño táctil</string>
+    <string name="touch_add_combination">Añadir botón combinado</string>
+    <string name="touch_second_action">Segunda acción</string>
+    <string name="touch_single_action">Una sola acción</string>
+    <string name="touch_reset_layout">¿Restaurar los controles predeterminados de este diseño?</string>
+    <string name="touch_target_attack">Ataque normal dirigido</string>
+    <string name="drive_resolve">Resolver conflictos de guardado</string>
+    <string name="drive_resolve_slot">Elige la versión que quieres usar para %1$s</string>
+    <string name="drive_version_device">Partida de este dispositivo</string>
+    <string name="drive_version_remote">Versión %1$d de Drive · %2$s</string>
+    <string name="drive_resolve_confirm">Esta versión será la partida activa en los dispositivos conectados. Las demás seguirán en Drive y en las copias protegidas.</string>
+    <string name="drive_resolved">Versión elegida. Quedan %3$d ranuras con conflicto.</string>
+    <string name="drive_conflict_changed">La partida cambió mientras elegías una versión. Sincroniza otra vez para ver las versiones actuales.</string>
 </resources>

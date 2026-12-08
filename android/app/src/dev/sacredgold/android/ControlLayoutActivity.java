@@ -26,8 +26,9 @@ public final class ControlLayoutActivity extends Activity {
     private TextView opacityLabel;
     private SeekBar size;
     private SeekBar opacity;
-    private Button add, action, remove;
+    private Button layoutButton, add, addCombination, action, secondAction, remove;
     private Switch cursorOnly;
+    private TouchControls.Layout layout = TouchControls.Layout.GAME;
 
     @Override
     @SuppressWarnings("deprecation")
@@ -58,10 +59,16 @@ public final class ControlLayoutActivity extends Activity {
         TextView instructions = text(13, 0xffc7cfdf);
         instructions.setText(labels.getString(R.string.control_editor_instruction));
         panel.addView(instructions);
-        add = button(labels.getString(R.string.touch_add), view -> chooseAction(true));
+        layoutButton = button(labels.getString(layout.label), view -> chooseLayout());
+        panel.addView(layoutButton);
+        add = button(labels.getString(R.string.touch_add), view -> chooseAction(true, false));
         panel.addView(add);
-        action = button(labels.getString(R.string.touch_assign), view -> chooseAction(false));
+        addCombination = button(labels.getString(R.string.touch_add_combination), view -> chooseAction(true, true));
+        panel.addView(addCombination);
+        action = button(labels.getString(R.string.touch_assign), view -> chooseAction(false, false));
         panel.addView(action);
+        secondAction = button(labels.getString(R.string.touch_second_action), view -> chooseSecondAction(selected, selected.action));
+        panel.addView(secondAction);
 
         sizeLabel = text(14, Color.WHITE);
         panel.addView(sizeLabel);
@@ -90,11 +97,10 @@ public final class ControlLayoutActivity extends Activity {
         cursorOnly.setOnCheckedChangeListener((view, checked) -> controls.setCursorOnly(checked));
         panel.addView(cursorOnly);
         panel.addView(button(labels.getString(R.string.reset), view ->
-            new AlertDialog.Builder(this).setMessage(labels.getString(R.string.touch_reset_confirm))
+            new AlertDialog.Builder(this).setMessage(labels.getString(R.string.touch_reset_layout))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(labels.getString(R.string.reset), (dialog, which) -> {
                     controls.reset();
-                    cursorOnly.setChecked(false);
                     select(controls.first());
                 }).show()));
 
@@ -114,18 +120,31 @@ public final class ControlLayoutActivity extends Activity {
         screen.addView(toggle, corner(Gravity.START));
         screen.addView(button(labels.getString(R.string.done), view -> finish()), corner(Gravity.END));
         setContentView(screen);
+        if (state != null) {
+            layout = TouchControls.Layout.fromUiMode(state.getInt("touch_layout"));
+            controls.setLayout(layout);
+            layoutButton.setText(labels.getString(layout.label));
+        }
         select(controls.first());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putInt("touch_layout", layout.ordinal());
+        super.onSaveInstanceState(state);
     }
 
     private void select(TouchControls.ControlView control) {
         selected = control;
         controls.choose(control);
         add.setEnabled(controls.canAdd());
+        addCombination.setEnabled(controls.canAdd());
         boolean hasSelection = control != null;
-        title.setText(hasSelection ? control.action.label(labels) : labels.getString(R.string.touch_controls));
+        title.setText(hasSelection ? control.label(labels) : labels.getString(R.string.touch_controls));
         for (View view : new View[] {action, sizeLabel, size, opacityLabel, opacity, remove}) {
             view.setVisibility(hasSelection ? View.VISIBLE : View.GONE);
         }
+        secondAction.setVisibility(hasSelection && control.action.canCombine() ? View.VISIBLE : View.GONE);
         if (!hasSelection) return;
         int diameter = control.size;
         int percent = control.opacity;
@@ -135,11 +154,25 @@ public final class ControlLayoutActivity extends Activity {
         opacityLabel.setText(labels.getString(R.string.control_opacity_value, percent));
     }
 
-    private void chooseAction(boolean adding) {
+    private void chooseLayout() {
+        TouchControls.Layout[] layouts = TouchControls.Layout.values();
+        String[] options = new String[layouts.length];
+        for (TouchControls.Layout option : layouts) options[option.ordinal()] = labels.getString(option.label);
+        new AlertDialog.Builder(this).setTitle(labels.getString(R.string.touch_layout_select))
+            .setSingleChoiceItems(options, layout.ordinal(), (dialog, index) -> {
+                layout = layouts[index];
+                controls.setLayout(layout);
+                layoutButton.setText(options[index]);
+                select(controls.first());
+                dialog.dismiss();
+            }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void chooseAction(boolean adding, boolean combination) {
         TouchControls.ControlView target = selected;
         java.util.List<TouchActions.Action> choices = new java.util.ArrayList<>();
         for (TouchActions.Action choice : TouchActions.ALL) {
-            if (controls.canAssign(choice, adding ? null : target)) choices.add(choice);
+            if ((!combination || choice.canCombine()) && controls.canAssign(choice, adding ? null : target)) choices.add(choice);
         }
         String[] options = new String[choices.size()];
         int current = -1;
@@ -151,15 +184,42 @@ public final class ControlLayoutActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(labels.getString(R.string.touch_assign))
             .setSingleChoiceItems(options, current, (dialog, index) -> {
                 TouchActions.Action choice = choices.get(index);
-                if (adding) {
+                dialog.dismiss();
+                if (combination) {
+                    chooseSecondAction(null, choice);
+                } else if (adding) {
                     select(controls.addButton(choice));
                 } else if (target != null) {
                     controls.changeAction(target, choice);
                     select(target);
                 }
-                dialog.dismiss();
             })
             .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void chooseSecondAction(TouchControls.ControlView target, TouchActions.Action first) {
+        java.util.List<TouchActions.Action> choices = new java.util.ArrayList<>();
+        if (target != null) choices.add(null);
+        for (TouchActions.Action choice : TouchActions.ALL) {
+            if (TouchControls.compatible(first, choice)) choices.add(choice);
+        }
+        String[] options = new String[choices.size()];
+        int current = -1;
+        for (int i = 0; i < options.length; i++) {
+            TouchActions.Action choice = choices.get(i);
+            options[i] = choice == null ? labels.getString(R.string.touch_single_action) : choice.label(labels);
+            if (target != null && target.secondary == choice) current = i;
+        }
+        new AlertDialog.Builder(this).setTitle(labels.getString(R.string.touch_second_action))
+            .setSingleChoiceItems(options, current, (dialog, index) -> {
+                dialog.dismiss();
+                if (target == null) {
+                    select(controls.addButton(first, choices.get(index)));
+                } else {
+                    controls.changeSecondAction(target, choices.get(index));
+                    select(target);
+                }
+            }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private SeekBar slider(LinearLayout parent, String label, int max, IntConsumer changed) {

@@ -77,6 +77,7 @@ public final class ImportActivity extends Activity {
     private SacredMenu menu;
     private volatile Context localized;
     private LauncherSettings.Section section;
+    private ScrollView settingsScroll;
     private boolean settingsDetail;
     private boolean importingGame, importingServer, startingHost, importingTextures;
     private boolean importingModules, importingHeroes;
@@ -105,7 +106,11 @@ public final class ImportActivity extends Activity {
     GoogleDriveController drive() { return drive; }
 
     void refreshDriveSettings() {
-        if (section == LauncherSettings.Section.GAMEPLAY) showSettings(section, settingsDetail);
+        if (section != LauncherSettings.Section.GAMEPLAY) return;
+        int offset = settingsScroll == null ? 0 : settingsScroll.getScrollY();
+        showSettings(section, settingsDetail);
+        ScrollView current = settingsScroll;
+        current.post(() -> current.scrollTo(0, offset));
     }
 
     void changeLanguage(String option) {
@@ -279,7 +284,8 @@ public final class ImportActivity extends Activity {
         settingsDetail = detail;
         menu = new SacredMenu(this, art);
         menu.styleWindow();
-        setContentView(new LauncherSettings(this, menu).screen(category, detail));
+        settingsScroll = new LauncherSettings(this, menu).screen(category, detail);
+        setContentView(settingsScroll);
     }
 
     @Override public void onBackPressed() {
@@ -681,7 +687,7 @@ public final class ImportActivity extends Activity {
     }
 
     static void prepareProfile(Context context, File profile) throws IOException {
-        ensureDirectory(new File(profile, "save"));
+        ProfileSave.prepare(profile);
         File settings = new File(profile, "Settings.cfg");
         if (!settings.isFile()) {
             try (InputStream defaults = context.getAssets().open("Settings.cfg")) {

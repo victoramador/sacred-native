@@ -59,6 +59,7 @@ struct HostEvent {
     // Mouse buttons (bit 1 left, 2 right, 4 middle) held when the event happened; for FocusLost the buttons that were
     // held at the moment the host reset its button state.
     uint32_t buttons = 0;
+    uint32_t mouse_modifiers = 0; // Win32 MK_SHIFT and MK_CONTROL when the event occurred.
 };
 struct HostInputState {
     uint32_t window = 0, buttons = 0;
@@ -253,6 +254,7 @@ private:
         std::chrono::steady_clock::time_point minimum;
     };
     void android_control(int action, int phase);
+    void android_control_part(int action, int phase, std::chrono::steady_clock::time_point now);
     void android_control_edge(int action, bool down);
     void cancel_android_controls();
     std::map<int, AndroidTouchPress> android_control_presses_; // SDL thread
