@@ -8,7 +8,7 @@
   },
   "es": {
     "ios_module_import_prompt": "Datos del juego importados. Selecciona el módulo del simulador de iOS para esta copia.",
-    "ios_host_instructions": "En Sacred, abre Multijugador → Red local, elige un personaje y pulsa Crear partida. Elige allí la dificultad. El botón de invitación aparece cuando la partida admite jugadores.",
+    "ios_host_instructions": "Abre el menú multijugador del juego (Sacred On-Line en SCRED1) y elige Red local. Selecciona un personaje, crea una partida y elige la dificultad. El botón de invitación aparece cuando la partida admite jugadores.",
     "ios_host_invitation_address": "Comparte con los invitados la dirección %1$@, el puerto TCP %2$d y la dificultad elegida en Sacred.",
     "ios_host_invitation_port": "Comparte con los invitados tu dirección IPv4, el puerto TCP %1$d y la dificultad elegida en Sacred.",
     "ios_drive_unavailable": "El inicio de sesión de Google Drive está pendiente de configurar en esta versión de iOS."

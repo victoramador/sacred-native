@@ -758,12 +758,13 @@ public:
 
     void erase(uint32_t argb) override {
         current();
-        glBindFramebuffer(GL_FRAMEBUFFER, drawable_framebuffer());
+        const auto drawable = drawable_buffers();
+        glBindFramebuffer(GL_FRAMEBUFFER, drawable.framebuffer);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(float((argb >> 16) & 255) / 255, float((argb >> 8) & 255) / 255, float(argb & 255) / 255,
                      float(argb >> 24) / 255);
         glClear(GL_COLOR_BUFFER_BIT);
-        SDL_GL_SwapWindow(window_);
+        swap_window(drawable);
         forget();
     }
 
@@ -1801,8 +1802,9 @@ public:
         log_drawable(width, height);
 #endif
         forget();
+        const auto drawable = drawable_buffers();
         glBindFramebuffer(GL_READ_FRAMEBUFFER, value.framebuffer);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawable_framebuffer());
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawable.framebuffer);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -1861,7 +1863,7 @@ public:
 
         const int64_t k = value.scale;
         for (const auto& [path, storage] : captures_) {
-            save_capture(path);
+            save_capture(path, drawable.framebuffer);
             // Render scale: the presented rectangle at its storage resolution too ("<path>-x<k>.bmp"), since the
             // drawable shows it resampled to the window.
             if (k != 1 && storage) {
@@ -1876,8 +1878,7 @@ public:
                  height);
         gpu_time_frame();
         const auto swap_start = std::chrono::steady_clock::now();
-        SDL_GL_SwapWindow(window_);
-        check_ios_gl("UIKit surface swap");
+        swap_window(drawable);
         perf_log(std::chrono::steady_clock::now() - swap_start);
     }
 
@@ -2211,19 +2212,37 @@ private:
         std::fprintf(stderr, "FRAME_CAPTURE path=%s source=scaled_surface_storage\n", path.c_str());
     }
 
-    GLuint drawable_framebuffer() const {
+    struct DrawableBuffers {
+        GLuint framebuffer;
+        GLuint color;
+    };
+
+    DrawableBuffers drawable_buffers() const {
 #ifdef __IPHONEOS__
-        // UIKit presents an SDL-owned framebuffer, which can be replaced when the view changes size.
+        // UIKit owns both buffers and can replace their storage when the view changes size.
         SDL_SysWMinfo info{};
         SDL_VERSION(&info.version);
-        if (SDL_GetWindowWMInfo(window_, &info) && info.subsystem == SDL_SYSWM_UIKIT) {
-            return info.info.uikit.framebuffer;
+        if (!SDL_GetWindowWMInfo(window_, &info) || info.subsystem != SDL_SYSWM_UIKIT ||
+            !info.info.uikit.framebuffer || !info.info.uikit.colorbuffer) {
+            throw GuestFault("missing UIKit drawable buffers");
         }
+        return {info.info.uikit.framebuffer, info.info.uikit.colorbuffer};
+#else
+        return {0, 0};
 #endif
-        return 0;
     }
 
-    void save_capture(const std::string& path) {
+    void swap_window([[maybe_unused]] DrawableBuffers drawable) const {
+#ifdef __IPHONEOS__
+        // SDL presents whichever renderbuffer is bound. DirectDraw can leave an offscreen depth buffer bound.
+        glBindFramebuffer(GL_FRAMEBUFFER, drawable.framebuffer);
+        glBindRenderbuffer(GL_RENDERBUFFER, drawable.color);
+#endif
+        SDL_GL_SwapWindow(window_);
+        check_ios_gl("UIKit surface swap");
+    }
+
+    void save_capture(const std::string& path, GLuint framebuffer) {
         current();
         int width = 0, height = 0;
         SDL_GL_GetDrawableSize(window_, &width, &height);
@@ -2232,7 +2251,6 @@ private:
         }
 
         std::vector<uint8_t> pixels(size_t(width) * height * 4), top(pixels.size());
-        const GLuint framebuffer = drawable_framebuffer();
         glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         GLint previous = 0;
         glGetIntegerv(GL_READ_BUFFER, &previous);
