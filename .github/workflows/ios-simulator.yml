@@ -107,16 +107,13 @@ jobs:
             done
             exit "$status"
           fi
-      - name: Boot the simulator and launch the app
-        shell: bash
+      - name: Verify and package the simulator app for browser testing
         run: |
           app=$(find build/ios-sim -type d -name 'SacredNative.app')
           test -d "$app"
           for font in NotoSerif-Regular.ttf NotoSerif-Bold.ttf RobotoStatic-Regular.ttf; do
               test -s "$app/$font"
           done
-          logs="$RUNNER_TEMP/ios-smoke"
-          mkdir -p "$logs"
           xcrun nm -gjU "$app/SacredNative" > "$RUNNER_TEMP/runtime-symbols.txt"
           for helper in _recomp_cpuid _recomp_direct_target _recomp_yield _x87_binary_soft; do
             if ! grep -Fxq "$helper" "$RUNNER_TEMP/runtime-symbols.txt"; then
@@ -124,6 +121,19 @@ jobs:
               exit 1
             fi
           done
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
+          unzip -tq "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SacredNative-iOS-Simulator
+          path: ${{ runner.temp }}/SacredNative-iOS-Simulator.zip
+          if-no-files-found: error
+      - name: Boot the simulator and launch the app
+        shell: bash
+        run: |
+          app=$(find build/ios-sim -type d -name 'SacredNative.app')
+          logs="$RUNNER_TEMP/ios-smoke"
+          mkdir -p "$logs"
           xcodebuild -version | tee "$logs/xcode.txt"
           xcrun simctl list --json devices available > "$logs/devices.json"
           uuid=$(python3 - "$logs/devices.json" <<'PY'
@@ -157,17 +167,6 @@ jobs:
           cat "$logs/stderr.txt" || true
           echo "::error::Sacred Native did not open its import screen on the iPhone simulator"
           exit 1
-      - name: Package the simulator app for browser testing
-        run: |
-          app=$(find build/ios-sim -type d -name 'SacredNative.app')
-          test -d "$app"
-          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
-          unzip -tq "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SacredNative-iOS-Simulator
-          path: ${{ runner.temp }}/SacredNative-iOS-Simulator.zip
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:

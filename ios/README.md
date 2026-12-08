@@ -2,7 +2,7 @@
 
 This branch builds **SacredNative.app**, the same game runtime used on Android, for the iOS Simulator.
 
-On the home screen, choose **Import your copy of the game** and select the complete SCRED1 2.0.2.58 or supported English Sacred Gold folder. The percentage bar shows progress while the app copies the folder. Then select **Choose module** and open the matching `libsacred_game.dylib`. **Play** becomes available when both are ready. You can place both source items in **Files → On My iPhone → Sacred Native** before opening the picker.
+On the home screen, choose **Import your copy of the game** and select the complete SCRED1 2.0.2.58 or supported English Sacred Gold folder. The percentage bar shows progress while the app copies the folder. Then select **Import your locally built modules** and open the matching `libsacred_game.dylib`. **Play** becomes available when both are ready. You can place both source items in **Files → On My iPhone → Sacred Native** before opening the picker.
 
 ## Build your private game module on Windows
 

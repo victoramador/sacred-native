@@ -272,10 +272,13 @@ UIStackView* scrollContent(UIScrollView* scroll, CGFloat padding, CGFloat maxWid
     [scroll addSubview:stack];
     UILayoutGuide* frame = scroll.frameLayoutGuide;
     UILayoutGuide* content = scroll.contentLayoutGuide;
-    NSLayoutConstraint* fullWidth = [stack.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * padding];
-    fullWidth.priority = UILayoutPriorityDefaultHigh;
+    const CGFloat horizontalMargins = 2 * padding;
+    NSLayoutConstraint* fullWidth = [stack.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-horizontalMargins];
+    fullWidth.priority = UILayoutPriorityRequired - 1;
     [NSLayoutConstraint activateConstraints:@[
-        fullWidth, [stack.widthAnchor constraintLessThanOrEqualToConstant:maxWidth - 2 * padding],
+        fullWidth,
+        [stack.widthAnchor constraintLessThanOrEqualToAnchor:frame.widthAnchor constant:-horizontalMargins],
+        [stack.widthAnchor constraintLessThanOrEqualToConstant:maxWidth - horizontalMargins],
         [stack.centerXAnchor constraintEqualToAnchor:frame.centerXAnchor],
         [stack.topAnchor constraintEqualToAnchor:content.topAnchor constant:padding],
         [stack.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-padding - 4],

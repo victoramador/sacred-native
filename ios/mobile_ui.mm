@@ -1222,6 +1222,7 @@ enum class Detail { None, OnlineGuide, Bindings };
     [group addArrangedSubview:action(sacred_ios_text(@"customize_controls"), @"CONTROLS", ^{
         SacredControlEditor* editor = [[SacredControlEditor alloc] init];
         editor.modalPresentationStyle = UIModalPresentationFullScreen;
+        editor.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         [settings presentViewController:editor animated:YES completion:nil];
     })];
     addToggle(group, sacred_ios_text(@"control_vibration"), @"haptic_controls", NO);
