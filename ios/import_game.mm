@@ -10,6 +10,7 @@
 #include "platform/digest.h"
 #include "runtime/process/loader.h"
 #include "mobile_ui.h"
+#include "private_game.h"
 
 namespace {
 NSString* const errorDomain = @"dev.sacredgold.ios.import";
@@ -159,6 +160,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 @property(nonatomic, strong) UIButton* folderButton;
 @property(nonatomic, strong) UIButton* moduleButton;
 @property(nonatomic, strong) UIButton* playButton;
+@property(nonatomic, strong) UIButton* joinButton;
 @property(nonatomic) BOOL pickingFolder;
 @property(nonatomic) BOOL ready;
 @property(nonatomic) BOOL play;
@@ -184,6 +186,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     self.folderButton.enabled = YES;
     self.moduleButton.enabled = !gameError;
     self.playButton.enabled = self.ready;
+    self.joinButton.enabled = self.ready;
     self.status.text = message ?: (gameError ? @"Choose your original SCRED1 game folder."
         : moduleError ? @"Game folder imported. Select its private iOS Simulator module."
         : @"The game folder and module are ready.");
@@ -206,13 +209,14 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     self.status.textAlignment = NSTextAlignmentCenter;
     self.folderButton = [self button:@"Choose SCRED1 folder" action:@selector(pickFolder)];
     self.moduleButton = [self button:@"Choose module" action:@selector(pickModule)];
-    self.playButton = [self button:@"Play" action:@selector(start)];
+    self.playButton = [self button:sacred_ios_text(@"play") action:@selector(start)];
+    self.joinButton = [self button:sacred_ios_text(@"join_address") action:@selector(join)];
     self.folderButton.accessibilityIdentifier = @"sacred.import.folder";
     self.moduleButton.accessibilityIdentifier = @"sacred.import.module";
     self.playButton.accessibilityIdentifier = @"sacred.import.play";
     UIButton* settings = [self button:sacred_ios_text(@"settings") action:@selector(openSettings)];
     UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        title, self.status, self.folderButton, self.moduleButton, self.playButton, settings
+        title, self.status, self.folderButton, self.moduleButton, self.playButton, self.joinButton, settings
     ]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 12;
@@ -246,6 +250,14 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 - (void)pickFolder { [self pick:YES]; }
 - (void)pickModule { [self pick:NO]; }
 - (void)openSettings { sacred_ios_show_settings(self.presenter); }
+- (void)join {
+    if (!self.ready) return;
+    __weak SacredImport* controller = self;
+    sacred_ios_join_game(self.presenter, ^bool {
+        [controller start];
+        return controller.play;
+    });
+}
 - (void)start {
     if (!self.ready) return;
     if (sacred_ios_commit_game_options()) self.play = YES;
@@ -258,7 +270,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     if (!selection) return;
     const BOOL folder = self.pickingFolder;
     NSURL* destination = folder ? self.game : self.module;
-    self.folderButton.enabled = self.moduleButton.enabled = self.playButton.enabled = NO;
+    self.folderButton.enabled = self.moduleButton.enabled = self.playButton.enabled = self.joinButton.enabled = NO;
     self.status.text = @"Importing…";
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSError* error = copy_import(selection, destination, self.game, folder);

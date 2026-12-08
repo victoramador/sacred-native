@@ -202,7 +202,8 @@ if(SACRED_BUILD_GAME)
     if(SACRED_HOST_IOS)
         set_source_files_properties("${SACRED_IOS_MOBILE_CATALOG}" PROPERTIES
             GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
-        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}" "${SACRED_IOS_MOBILE_CATALOG}")
+        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}"
+            "${SACRED_IOS_PRIVATE_GAME}" "${SACRED_IOS_PROFILE_IMPORT}" "${SACRED_IOS_MOBILE_CATALOG}")
         add_dependencies(sacred-native sacred_mobile_catalog)
         # A privately built game module resolves these helpers via dyld after the app has launched.
         target_link_options(sacred-native PRIVATE "LINKER:-export_dynamic")
@@ -222,6 +223,7 @@ if(SACRED_BUILD_GAME)
         target_compile_options(sacred-native PRIVATE -Wno-deprecated-declarations)
         target_link_libraries(sacred-native PRIVATE
             SDL2::SDL2main
+            z
             "-framework UIKit"
             "-framework Foundation"
             "-framework UniformTypeIdentifiers"

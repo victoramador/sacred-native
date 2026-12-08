@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 
 #include <SDL.h>
@@ -7,6 +8,7 @@
 #include <cmath>
 
 #include "mobile_ui.h"
+#include "profile_import.h"
 #include "platform/android_input.h"
 #include "runtime/ddraw/android_hud.h"
 
@@ -23,7 +25,7 @@ NSDictionary* catalog() {
     dispatch_once(&once, ^{
         NSURL* resource = [NSBundle.mainBundle URLForResource:@"MobileCatalog" withExtension:@"json"];
         NSData* data = resource ? [NSData dataWithContentsOfURL:resource] : nil;
-        value = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : @{};
+        value = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr] : @{};
     });
     return value;
 }
@@ -720,7 +722,7 @@ NSURL* storageRoot() {
 NSString* configuredValue(NSString* text, NSString* name, NSString* defaultValue) {
     NSRegularExpression* expression = [NSRegularExpression
         regularExpressionWithPattern:[NSString stringWithFormat:@"(?mi)^[ \\t]*%@[ \\t]*:[ \\t]*([^\\r\\n]*)", name]
-                             options:0 error:nil];
+                             options:0 error:nullptr];
     NSString* value = defaultValue;
     for (NSTextCheckingResult* match in [expression matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
         value = [[text substringWithRange:[match rangeAtIndex:1]] stringByTrimmingCharactersInSet:
@@ -731,7 +733,7 @@ NSString* configuredValue(NSString* text, NSString* name, NSString* defaultValue
 
 NSURL* findNamedChild(NSURL* root, NSString* name) {
     NSArray<NSURL*>* entries = [NSFileManager.defaultManager contentsOfDirectoryAtURL:root includingPropertiesForKeys:nil
-                                                                             options:0 error:nil];
+                                                                             options:0 error:nullptr];
     NSURL* found = nil;
     for (NSURL* entry in entries) {
         if ([entry.lastPathComponent caseInsensitiveCompare:name] != NSOrderedSame) continue;
@@ -751,7 +753,7 @@ bool languageAvailable(NSURL* root, NSString* code) {
     NSURL* regional = scripts ? findNamedChild(scripts, code) : nil;
     NSURL* builtin = regional ? findNamedChild(regional, @"global.res") : nil;
     NSURL* imported = [root URLByAppendingPathComponent:[NSString stringWithFormat:@"profile/translations/%@.res", code]];
-    return builtin || [NSFileManager.defaultManager fileExistsAtPath:imported.path];
+    return (builtin && sacred_ios_valid_language(builtin)) || sacred_ios_valid_language(imported);
 }
 
 BOOL saveGameProfileOptions() {
@@ -760,11 +762,11 @@ BOOL saveGameProfileOptions() {
     NSFileManager* files = NSFileManager.defaultManager;
     NSURL* profile = [root URLByAppendingPathComponent:@"profile" isDirectory:YES];
     NSURL* config = [profile URLByAppendingPathComponent:@"Settings.cfg"];
-    if (![files createDirectoryAtURL:profile withIntermediateDirectories:YES attributes:nil error:nil]) return NO;
-    NSString* original = [NSString stringWithContentsOfURL:config encoding:NSISOLatin1StringEncoding error:nil];
+    if (![files createDirectoryAtURL:profile withIntermediateDirectories:YES attributes:nil error:nullptr]) return NO;
+    NSString* original = [NSString stringWithContentsOfURL:config encoding:NSISOLatin1StringEncoding error:nullptr];
     if (!original) {
         NSURL* inherited = [root URLByAppendingPathComponent:@"game/Settings.cfg"];
-        original = [NSString stringWithContentsOfURL:inherited encoding:NSISOLatin1StringEncoding error:nil] ?: @"";
+        original = [NSString stringWithContentsOfURL:inherited encoding:NSISOLatin1StringEncoding error:nullptr] ?: @"";
     }
     NSMutableDictionary* changes = [NSMutableDictionary dictionary];
     NSDictionary* toggles = @{@"autosave": @"AUTOSAVE", @"show_potions": @"SHOWPOTIONS",
@@ -786,20 +788,22 @@ BOOL saveGameProfileOptions() {
     for (NSString* key in changes) {
         NSRegularExpression* expression = [NSRegularExpression
             regularExpressionWithPattern:[NSString stringWithFormat:@"(?mi)^[ \\t]*%@[ \\t]*:[^\\r\\n]*", key]
-                                 options:0 error:nil];
+                                 options:0 error:nullptr];
         NSString* line = [NSString stringWithFormat:@"%@ : %@", key, changes[key]];
         NSUInteger replaced = [expression replaceMatchesInString:text options:0 range:NSMakeRange(0, text.length)
                                                      withTemplate:[NSRegularExpression escapedTemplateForString:line]];
         if (!replaced) [text appendFormat:@"\r\n%@\r\n", line];
     }
-    return [text writeToURL:config atomically:YES encoding:NSISOLatin1StringEncoding error:nil];
+    return [text writeToURL:config atomically:YES encoding:NSISOLatin1StringEncoding error:nullptr];
 }
 }
 
-@interface SacredMobileSettings : UIViewController
+@interface SacredMobileSettings : UIViewController <UIDocumentPickerDelegate>
 @property(nonatomic, strong) UIStackView* form;
 @property(nonatomic) int section;
 @property(nonatomic) BOOL bindings;
+@property(nonatomic) BOOL importingProfile;
+@property(nonatomic, copy) NSString* importLanguage;
 - (void)render;
 @end
 
@@ -824,6 +828,42 @@ BOOL saveGameProfileOptions() {
 }
 
 - (void)close:(__unused id)sender { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (void)chooseProfileFiles:(NSString*)languageCode {
+    if (self.importingProfile) return;
+    self.importLanguage = languageCode;
+    UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
+        initForOpeningContentTypes:@[UTTypeData] asCopy:NO];
+    picker.allowsMultipleSelection = languageCode == nil;
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(__unused UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
+    if (!urls.count || self.importingProfile) return;
+    self.importingProfile = YES;
+    self.navigationItem.rightBarButtonItem.enabled = NO;
+    NSString* code = self.importLanguage;
+    NSURL* profile = [storageRoot() URLByAppendingPathComponent:@"profile" isDirectory:YES];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const NSInteger outcome = code ? (sacred_ios_import_language(urls.firstObject, profile, code) ? 1 : -1)
+                                      : sacred_ios_import_heroes(urls, profile);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.importingProfile = NO;
+            self.navigationItem.rightBarButtonItem.enabled = YES;
+            if (code && outcome > 0) [preferences() setObject:code forKey:@"game_language"];
+            [self render];
+            NSString* result;
+            if (code) result = sacred_ios_text(outcome > 0 ? @"game_language_imported" : @"game_language_bad_file");
+            else result = outcome >= 0 ? intLabel(@(outcome), sacred_ios_text(@"underworld_heroes_imported"))
+                                       : sacred_ios_text(@"underworld_heroes_error");
+            UIAlertController* notice = [UIAlertController alertControllerWithTitle:nil message:result
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+            [notice addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"close") style:UIAlertActionStyleCancel handler:nil]];
+            [self presentViewController:notice animated:YES completion:nil];
+        });
+    });
+}
 
 - (void)render {
     clearStack(self.form);
@@ -906,6 +946,10 @@ BOOL saveGameProfileOptions() {
         addToggle(self.form, sacred_ios_text(@"autosave"), @"autosave", YES);
         addToggle(self.form, sacred_ios_text(@"show_potions"), @"show_potions", YES);
         addToggle(self.form, sacred_ios_text(@"pickup_loot"), @"auto_pickup", NO);
+        [self.form addArrangedSubview:label(sacred_ios_text(@"underworld_heroes_note"))];
+        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"underworld_heroes_import"), ^{
+            [settings chooseProfileFiles:nil];
+        })];
     } else {
         NSArray* values = @[@"system", @"en", @"fr", @"de", @"it", @"es"];
         NSArray* names = @[sacred_ios_text(@"language_system"), @"English", @"Français", @"Deutsch", @"Italiano", @"Español"];
@@ -928,10 +972,13 @@ BOOL saveGameProfileOptions() {
             }]];
         NSArray* codes = gameLanguages();
         NSArray* descriptions = gameLanguageLabels();
+        NSMutableArray* imports = [NSMutableArray array];
         NSString* gameSelected = [preferences() stringForKey:@"game_language"];
         NSString* gameTitle = sacred_ios_text(@"game_language_original");
         for (NSUInteger i = 0; i < codes.count; i++) {
             NSString* code = codes[i];
+            [imports addObject:[UIAction actionWithTitle:descriptions[i] image:nil identifier:nil
+                                                 handler:^(__unused UIAction* sender) { [settings chooseProfileFiles:code]; }]];
             if (!languageAvailable(root, code)) continue;
             if ([gameSelected isEqualToString:code]) gameTitle = descriptions[i];
             [gameChoices addObject:[UIAction actionWithTitle:descriptions[i] image:nil identifier:nil
@@ -941,6 +988,8 @@ BOOL saveGameProfileOptions() {
             }]];
         }
         [self.form addArrangedSubview:choiceButton(gameTitle, gameChoices)];
+        [self.form addArrangedSubview:label(sacred_ios_text(@"game_language_note"))];
+        [self.form addArrangedSubview:choiceButton(sacred_ios_text(@"game_language_import"), imports)];
     }
 }
 @end
