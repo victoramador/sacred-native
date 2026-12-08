@@ -438,7 +438,7 @@ class GlRenderer final : public Renderer {
     Surface& surface(uint32_t id) {
         auto found = surfaces_.find(id);
         if (found == surfaces_.end()) {
-            throw GuestFault("unknown native rendering surface");
+            throw GuestFault("unknown native rendering surface " + std::to_string(id));
         }
 
         return found->second;
@@ -921,13 +921,19 @@ public:
     }
 
     void destroy_surface(uint32_t id) override {
+        // A guest surface can be queued for creation and then released after creation failed.
+        auto found = surfaces_.find(id);
+        if (found == surfaces_.end()) {
+            return;
+        }
+
         current();
         forget();
-        auto& value = surface(id);
+        auto& value = found->second;
         glDeleteTextures(1, &value.texture);
         glDeleteFramebuffers(1, &value.framebuffer);
         glDeleteRenderbuffers(1, &value.depth);
-        surfaces_.erase(id);
+        surfaces_.erase(found);
     }
 
     void attach_depth(uint32_t target, uint32_t depth) override {

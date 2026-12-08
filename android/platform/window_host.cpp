@@ -508,6 +508,12 @@ void WindowHost::position_window(uint32_t id, int x, int y, int width, int heigh
 
         SDL_ShowWindow(found->second);
         SDL_RaiseWindow(found->second);
+#ifdef __IPHONEOS__
+        // The game can reuse its initial small window for the full-size menu.
+        if (width >= 640 && height >= 480) {
+            sacred_ios_attach_controls(found->second);
+        }
+#endif
         pump_due_ = true;
         std::fprintf(stderr, "SDL_POSITION id=%u x=%d y=%d width=%d height=%d\n", id, x, y, width, height);
     });
