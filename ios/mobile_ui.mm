@@ -9,6 +9,8 @@
 
 #include "mobile_ui.h"
 #include "profile_import.h"
+#include "proximity_voice.h"
+#include "texture_pack.h"
 #include "platform/android_input.h"
 #include "runtime/ddraw/android_hud.h"
 
@@ -279,17 +281,19 @@ NSString* sacred_ios_text(NSString* key) {
 
 @implementation SacredTouchCanvas {
     NSTimer* timer_;
+    UIButton* talk_;
 }
 - (void)loadMode:(int)mode {
     self.mode = mode;
     for (SacredMobileButton* old in self.subviews.copy) {
+        if (old == (id)talk_) continue;
         [old resetInput];
         [old removeFromSuperview];
     }
     for (NSDictionary* item in layout(mode)) {
         SacredMobileButton* button = [[SacredMobileButton alloc] init];
         button.settings = item;
-        button.tag = self.subviews.count;
+        button.tag = self.subviews.count - (talk_ ? 1 : 0);
         button.editing = self.editing;
         if (self.editing) {
             [button addTarget:self action:@selector(choose:) forControlEvents:UIControlEventTouchUpInside];
@@ -298,11 +302,13 @@ NSString* sacred_ios_text(NSString* key) {
         button.selectedForEditing = self.editing && NSUInteger(button.tag) == self.highlighted;
         [self addSubview:button];
     }
+    if (talk_) [self bringSubviewToFront:talk_];
     [self setNeedsLayout];
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
     for (SacredMobileButton* button in self.subviews) {
+        if (button == (id)talk_) continue;
         const CGFloat size = std::min([button.settings[@"size"] doubleValue],
                                       std::min(self.bounds.size.width, self.bounds.size.height));
         if (size <= 0) continue;
@@ -313,6 +319,7 @@ NSString* sacred_ios_text(NSString* key) {
         button.bounds = CGRectMake(0, 0, size, size);
         button.center = CGPointMake(x, y);
     }
+    if (talk_) talk_.frame = CGRectMake(CGRectGetMidX(self.bounds) - 48, self.safeAreaInsets.top + 6, 96, 42);
 }
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
     UIView* hit = [super hitTest:point withEvent:event];
@@ -339,19 +346,43 @@ NSString* sacred_ios_text(NSString* key) {
     }
 }
 - (void)startWatchingGame {
+    if (sacred_ios_voice_enabled() && sacred_ios_voice_mode() == VoiceMode::PushToTalk) {
+        UIButtonConfiguration* appearance = UIButtonConfiguration.filledButtonConfiguration;
+        appearance.title = sacred_ios_text(@"talk");
+        appearance.baseForegroundColor = UIColor.blackColor;
+        appearance.baseBackgroundColor = gold();
+        talk_ = [UIButton buttonWithConfiguration:appearance primaryAction:nil];
+        talk_.accessibilityHint = sacred_ios_text(@"hold_to_talk");
+        talk_.hidden = YES;
+        [talk_ addTarget:self action:@selector(talkPress) forControlEvents:UIControlEventTouchDown];
+        [talk_ addTarget:self action:@selector(talkRelease) forControlEvents:
+            UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+        [self addSubview:talk_];
+        [self setNeedsLayout];
+    }
     __weak SacredTouchCanvas* weakCanvas = self;
     timer_ = [NSTimer timerWithTimeInterval:.12 repeats:YES block:^(NSTimer* timer) {
         SacredTouchCanvas* canvas = weakCanvas;
         if (!canvas || !canvas.superview) { [timer invalidate]; return; }
         const int mode = std::clamp(sacred::current_mobile_ui_mode(), 0, 2);
         if (mode != canvas.mode) [canvas loadMode:mode];
+        if (canvas->talk_) {
+            const bool available = sacred_ios_voice_ready();
+            if (!available) sacred_ios_voice_pressed(false);
+            canvas->talk_.hidden = !available;
+        }
     }];
     [NSRunLoop.mainRunLoop addTimer:timer_ forMode:NSRunLoopCommonModes];
 }
+- (void)talkPress { sacred_ios_voice_pressed(true); }
+- (void)talkRelease { sacred_ios_voice_pressed(false); }
 - (void)willMoveToSuperview:(UIView*)newSuperview {
     if (!newSuperview) {
         [timer_ invalidate];
-        for (SacredMobileButton* button in self.subviews) [button resetInput];
+        for (SacredMobileButton* button in self.subviews) {
+            if (button != (id)talk_) [button resetInput];
+        }
+        if (talk_) sacred_ios_voice_pressed(false);
     }
     [super willMoveToSuperview:newSuperview];
 }
@@ -798,11 +829,14 @@ BOOL saveGameProfileOptions() {
 }
 }
 
+enum class ProfileImport { Heroes, Language, TexturePack };
+
 @interface SacredMobileSettings : UIViewController <UIDocumentPickerDelegate>
 @property(nonatomic, strong) UIStackView* form;
 @property(nonatomic) int section;
 @property(nonatomic) BOOL bindings;
 @property(nonatomic) BOOL importingProfile;
+@property(nonatomic) ProfileImport importKind;
 @property(nonatomic, copy) NSString* importLanguage;
 - (void)render;
 @end
@@ -829,12 +863,13 @@ BOOL saveGameProfileOptions() {
 
 - (void)close:(__unused id)sender { [self dismissViewControllerAnimated:YES completion:nil]; }
 
-- (void)chooseProfileFiles:(NSString*)languageCode {
+- (void)chooseProfileFiles:(ProfileImport)kind language:(NSString*)languageCode {
     if (self.importingProfile) return;
+    self.importKind = kind;
     self.importLanguage = languageCode;
     UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
-        initForOpeningContentTypes:@[UTTypeData] asCopy:NO];
-    picker.allowsMultipleSelection = languageCode == nil;
+        initForOpeningContentTypes:@[kind == ProfileImport::TexturePack ? UTTypeZIP : UTTypeData] asCopy:NO];
+    picker.allowsMultipleSelection = kind == ProfileImport::Heroes;
     picker.delegate = self;
     [self presentViewController:picker animated:YES completion:nil];
 }
@@ -844,19 +879,36 @@ BOOL saveGameProfileOptions() {
     self.importingProfile = YES;
     self.navigationItem.rightBarButtonItem.enabled = NO;
     NSString* code = self.importLanguage;
-    NSURL* profile = [storageRoot() URLByAppendingPathComponent:@"profile" isDirectory:YES];
+    const ProfileImport kind = self.importKind;
+    NSURL* root = storageRoot();
+    NSURL* profile = [root URLByAppendingPathComponent:@"profile" isDirectory:YES];
+    [self render];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        const NSInteger outcome = code ? (sacred_ios_import_language(urls.firstObject, profile, code) ? 1 : -1)
-                                      : sacred_ios_import_heroes(urls, profile);
+        NSInteger outcome = -1;
+        NSString* textureError = nil;
+        switch (kind) {
+        case ProfileImport::Language: outcome = sacred_ios_import_language(urls.firstObject, profile, code) ? 1 : -1; break;
+        case ProfileImport::Heroes: outcome = sacred_ios_import_heroes(urls, profile); break;
+        case ProfileImport::TexturePack: textureError = sacred_ios_install_pack(urls.firstObject, root); break;
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             self.importingProfile = NO;
             self.navigationItem.rightBarButtonItem.enabled = YES;
             if (code && outcome > 0) [preferences() setObject:code forKey:@"game_language"];
             [self render];
-            NSString* result;
-            if (code) result = sacred_ios_text(outcome > 0 ? @"game_language_imported" : @"game_language_bad_file");
-            else result = outcome >= 0 ? intLabel(@(outcome), sacred_ios_text(@"underworld_heroes_imported"))
-                                       : sacred_ios_text(@"underworld_heroes_error");
+            NSString* result = nil;
+            switch (kind) {
+            case ProfileImport::Language:
+                result = sacred_ios_text(outcome > 0 ? @"game_language_imported" : @"game_language_bad_file");
+                break;
+            case ProfileImport::Heroes:
+                result = outcome >= 0 ? intLabel(@(outcome), sacred_ios_text(@"underworld_heroes_imported"))
+                                     : sacred_ios_text(@"underworld_heroes_error");
+                break;
+            case ProfileImport::TexturePack:
+                result = sacred_ios_text(textureError ?: @"pack_installed");
+                break;
+            }
             UIAlertController* notice = [UIAlertController alertControllerWithTitle:nil message:result
                                                                     preferredStyle:UIAlertControllerStyleAlert];
             [notice addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"close") style:UIAlertActionStyleCancel handler:nil]];
@@ -895,10 +947,34 @@ BOOL saveGameProfileOptions() {
         addToggle(self.form, sacred_ios_text(@"show_fps"), @"show_fps", NO);
         addChoice(self.form, @"texture_scale", @"texture_scale", list[@"TEXTURE_SCALES"],
             textKeys(@[@"original", @"enhanced_2", @"enhanced_3", @"enhanced_4"]), refresh);
+        if (sacred_ios_installed_pack(storageRoot())) {
+            const int count = int(storedInt(@"texture_pack_count", 0));
+            const int largest = int(storedInt(@"texture_pack_largest", 0));
+            NSString* details = [NSString stringWithFormat:sacred_ios_text(@"pack_details"), count, largest];
+            [self.form addArrangedSubview:label(details)];
+            addToggle(self.form, sacred_ios_text(@"use_texture_pack"), @"texture_pack_enabled", YES);
+        }
+        [self.form addArrangedSubview:label(sacred_ios_text(@"pack_format_note"))];
+        if (self.importingProfile && self.importKind == ProfileImport::TexturePack) {
+            [self.form addArrangedSubview:label(sacred_ios_text(@"importing_pack"))];
+        } else {
+            [self.form addArrangedSubview:taskButton(sacred_ios_text(@"import_4k_pack"), ^{
+                [settings chooseProfileFiles:ProfileImport::TexturePack language:nil];
+            })];
+        }
     } else if (self.section == 1) {
         addMeter(self.form, sacred_ios_text(@"game_volume"), 0, 100, int(storedInt(@"game_volume", 100)), ^(int value) {
             [preferences() setInteger:value forKey:@"game_volume"];
         });
+        addChoice(self.form, @"proximity_voice", @"voice_mode", @[@0, @1, @2],
+            textKeys(@[@"voice_off", @"push_to_talk", @"voice_always"]), refresh);
+        addMeter(self.form, sacred_ios_text(@"voice_volume"), 0, 100, int(storedInt(@"voice_volume", 100)), ^(int value) {
+            [preferences() setInteger:value forKey:@"voice_volume"];
+        });
+        addMeter(self.form, sacred_ios_text(@"mic_gain"), 0, 100, int(storedInt(@"mic_gain", 100)), ^(int value) {
+            [preferences() setInteger:value forKey:@"mic_gain"];
+        });
+        [self.form addArrangedSubview:label(sacred_ios_text(@"voice_modes_note"))];
     } else if (self.section == 2) {
         for (NSString* key in @[@"online_guide_local", @"online_guide_remote", @"online_guide_troubleshoot"]) {
             [self.form addArrangedSubview:label(sacred_ios_text(key))];
@@ -948,7 +1024,7 @@ BOOL saveGameProfileOptions() {
         addToggle(self.form, sacred_ios_text(@"pickup_loot"), @"auto_pickup", NO);
         [self.form addArrangedSubview:label(sacred_ios_text(@"underworld_heroes_note"))];
         [self.form addArrangedSubview:taskButton(sacred_ios_text(@"underworld_heroes_import"), ^{
-            [settings chooseProfileFiles:nil];
+            [settings chooseProfileFiles:ProfileImport::Heroes language:nil];
         })];
     } else {
         NSArray* values = @[@"system", @"en", @"fr", @"de", @"it", @"es"];
@@ -978,7 +1054,9 @@ BOOL saveGameProfileOptions() {
         for (NSUInteger i = 0; i < codes.count; i++) {
             NSString* code = codes[i];
             [imports addObject:[UIAction actionWithTitle:descriptions[i] image:nil identifier:nil
-                                                 handler:^(__unused UIAction* sender) { [settings chooseProfileFiles:code]; }]];
+                                                 handler:^(__unused UIAction* sender) {
+                [settings chooseProfileFiles:ProfileImport::Language language:code];
+            }]];
             if (!languageAvailable(root, code)) continue;
             if ([gameSelected isEqualToString:code]) gameTitle = descriptions[i];
             [gameChoices addObject:[UIAction actionWithTitle:descriptions[i] image:nil identifier:nil
@@ -1009,6 +1087,13 @@ std::vector<std::string> sacred_ios_option_arguments() {
         arguments.push_back(std::to_string(value));
     };
     addValue("--android-texture-scale", storedInt(@"texture_scale", 0));
+    if (storedInt(@"texture_pack_enabled", NO)) {
+        NSURL* pack = sacred_ios_installed_pack(storageRoot());
+        if (pack) {
+            arguments.emplace_back("--android-texture-pack");
+            arguments.emplace_back(pack.fileSystemRepresentation);
+        }
+    }
     addValue("--android-render-height", storedInt(@"render_height", 0));
     addValue("--android-render-aspect", storedInt(@"render_aspect", 0));
     addValue("--android-ui-scale", storedInt(@"ui_scale", 0));

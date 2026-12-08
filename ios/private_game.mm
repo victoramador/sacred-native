@@ -11,6 +11,7 @@
 
 #include "mobile_ui.h"
 #include "private_game.h"
+#include "proximity_voice.h"
 
 namespace {
 constexpr uint16_t defaultPort = 2006;
@@ -91,7 +92,7 @@ void message(UIViewController* presenter, NSString* text) {
     [presenter presentViewController:alert animated:YES completion:nil];
 }
 
-void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port, bool (^launch)(void)) {
+void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port, NSString* code, bool (^launch)(void)) {
     UIAlertController* choice = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"server_difficulty")
                                                                    message:sacred_ios_text(@"game_join_hint")
                                                             preferredStyle:UIAlertControllerStyleAlert];
@@ -114,6 +115,7 @@ void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port
                     [preferences setObject:host forKey:@"private_game_host"];
                     [preferences setInteger:port forKey:@"private_game_port"];
                     startAnnouncing(packet);
+                    if (code.length) sacred_ios_start_voice(ntohl(address.s_addr), port, code);
                 });
             });
         }]];
@@ -140,12 +142,22 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
         field.text = [NSString stringWithFormat:@"%ld", static_cast<long>(remembered > 0 ? remembered : defaultPort)];
         field.keyboardType = UIKeyboardTypeNumberPad;
     }];
+    if (sacred_ios_voice_mode() != VoiceMode::Off) {
+        [prompt addTextFieldWithConfigurationHandler:^(UITextField* field) {
+            field.placeholder = sacred_ios_text(@"voice_code_hint");
+            field.secureTextEntry = YES;
+            field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            field.autocorrectionType = UITextAutocorrectionTypeNo;
+        }];
+    }
     __weak UIAlertController* weakPrompt = prompt;
     [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"enter") style:UIAlertActionStyleDefault
                                                handler:^(__unused UIAlertAction* action) {
         NSArray<UITextField*>* fields = weakPrompt.textFields;
         NSString* host = [fields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        NSString* portText = fields.lastObject.text;
+        NSString* portText = fields.count >= 2 ? fields[1].text : nil;
+        NSString* code = fields.count == 3 ? [fields.lastObject.text stringByTrimmingCharactersInSet:
+            NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
         const NSInteger port = portText.integerValue;
         NSCharacterSet* hostCharacters = [NSCharacterSet characterSetWithCharactersInString:
             @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-."];
@@ -154,8 +166,11 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
         } else if (port < 1 || port > 65535 || [portText rangeOfCharacterFromSet:
                 NSCharacterSet.decimalDigitCharacterSet.invertedSet].location != NSNotFound) {
             message(presenter, sacred_ios_text(@"invalid_port"));
+        } else if (code.length && (code.length != 32 || [code rangeOfString:@"[^0-9a-fA-F]"
+                                                   options:NSRegularExpressionSearch].location != NSNotFound)) {
+            message(presenter, sacred_ios_text(@"voice_code_invalid"));
         } else {
-            chooseDifficulty(presenter, host, static_cast<uint16_t>(port), launch);
+            chooseDifficulty(presenter, host, static_cast<uint16_t>(port), code, launch);
         }
     }]];
     [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];

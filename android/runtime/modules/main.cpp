@@ -243,6 +243,16 @@ struct ClearVoicePosition {
 #endif
 }
 
+#if TARGET_OS_IPHONE
+void sacred_ios_expect_voice_peer(uint32_t address, uint16_t port) {
+    voice_position_bridge.set_expected_peer(address, port);
+}
+
+std::array<int32_t, 5> sacred_ios_voice_position() { return voice_position_bridge.position(); }
+
+void sacred_ios_stop_voice();
+#endif
+
 #ifdef __ANDROID__
 extern "C" JNIEXPORT void JNICALL
 Java_dev_sacredgold_android_ProximityVoice_setExpectedGamePeer(JNIEnv*, jclass, jint address, jint port) {
@@ -1504,6 +1514,9 @@ int main(int argc, char** argv) {
     sacred::start_profiler();
     sacred::scan_system_fonts_soon();
     sacred::WindowHost host;
+#if TARGET_OS_IPHONE
+    struct StopVoice { ~StopVoice() { sacred_ios_stop_voice(); } } stop_voice;
+#endif
     int result = 1;
     sacred::HostThread guest([&] {
         try {
