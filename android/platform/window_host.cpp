@@ -268,6 +268,7 @@ void WindowHost::screen_saver(bool enabled) {
 void WindowHost::load_arrow_cursor() {
     submit([&] {
         video();
+#ifndef __IPHONEOS__
         if (!arrow_) {
             arrow_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
         }
@@ -275,6 +276,7 @@ void WindowHost::load_arrow_cursor() {
         if (!arrow_) {
             throw GuestFault(std::string("cannot create arrow cursor: ") + SDL_GetError());
         }
+#endif
     });
 }
 

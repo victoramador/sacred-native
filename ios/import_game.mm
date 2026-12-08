@@ -170,6 +170,8 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     configuration.baseBackgroundColor = [UIColor colorWithRed:0.80 green:0.63 blue:0.32 alpha:1];
     configuration.baseForegroundColor = UIColor.blackColor;
     UIButton* button = [UIButton buttonWithConfiguration:configuration primaryAction:nil];
+    button.isAccessibilityElement = YES;
+    button.accessibilityLabel = title;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return button;
 }
@@ -204,6 +206,9 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     self.folderButton = [self button:@"Choose SCRED1 folder" action:@selector(pickFolder)];
     self.moduleButton = [self button:@"Choose module" action:@selector(pickModule)];
     self.playButton = [self button:@"Play" action:@selector(start)];
+    self.folderButton.accessibilityIdentifier = @"sacred.import.folder";
+    self.moduleButton.accessibilityIdentifier = @"sacred.import.module";
+    self.playButton.accessibilityIdentifier = @"sacred.import.play";
     UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[
         title, self.status, self.folderButton, self.moduleButton, self.playButton
     ]];
