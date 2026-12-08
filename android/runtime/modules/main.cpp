@@ -1212,7 +1212,11 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             pacing_thread->store(std::this_thread::get_id());
             bool allow_legacy_movement = true;
 #ifdef SACRED_MOBILE_INPUT
-            allow_legacy_movement = sacred::sample_android_ui_mode(memory, reference_layout) == 0;
+            const int ui_mode = sacred::sample_android_ui_mode(memory, reference_layout);
+            allow_legacy_movement = ui_mode == 0;
+#ifdef __ANDROID__
+            if (host) host->set_android_inventory_frame(presents.load(), ui_mode == 1);
+#endif
             if (reference_layout) {
                 voice_position_bridge.sample(sacred::active_control(), winsock);
             }
