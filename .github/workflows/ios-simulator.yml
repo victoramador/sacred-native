@@ -63,6 +63,11 @@ jobs:
             -Wall -Wextra -Werror -Wno-deprecated-declarations -Wno-error=shorten-64-to-32 \
             -DSACRED_MOBILE_INPUT=1 -DSACRED_GLES=1 -I android \
             -I "$RUNNER_TEMP/sacred-deps/SDL2-2.32.10/include" "${sources[@]}"
+      - name: Check iOS save changes and conflicts with a local fixture
+        run: |
+          xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -framework Foundation \
+            -Wno-deprecated-declarations tools/save_sync_check/ios_drive_check.mm -o "$RUNNER_TEMP/ios-drive-check"
+          "$RUNNER_TEMP/ios-drive-check"
       - name: Configure the simulator app
         env:
           SACRED_IOS_GOOGLE_CLIENT_ID: ${{ vars.SACRED_IOS_GOOGLE_CLIENT_ID }}

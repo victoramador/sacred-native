@@ -313,9 +313,9 @@ bool descends(NSDictionary* version, NSString* anchor, NSDictionary* history) {
     return false;
 }
 
-NSURL* accountDirectory(NSURL* root, DriveStore& store) {
+NSURL* accountDirectory(NSURL* root, NSString* account) {
     NSURL* state = [root URLByAppendingPathComponent:@"drive-sync" isDirectory:YES];
-    return [state URLByAppendingPathComponent:sha256(utf8(store.account)) isDirectory:YES];
+    return [state URLByAppendingPathComponent:sha256(utf8(account)) isDirectory:YES];
 }
 
 NSURL* recovery(NSURL* account, NSString* slot, NSString* hash) {
@@ -348,14 +348,11 @@ NSDictionary* revision(NSString* slot, NSString* hash, NSInteger number, NSStrin
     return @{@"slot": slot, @"hash": hash, @"rev": @(number), @"parent": parent, @"parents": parents,
              @"key": versionKey(number, hash)};
 }
-}
-
-NSDictionary* sacred_ios_drive_sync(NSString* token, NSURL* root, bool uploadOnly) {
-    if (!token.length || !root) return nil;
+template<class Store>
+NSDictionary* sync(Store& store, NSURL* root, bool uploadOnly) {
     try {
-        DriveStore store(token);
         NSDictionary* cloud = store.list();
-        NSURL* directory = saves(root), *account = accountDirectory(root, store);
+        NSURL* directory = saves(root), *account = accountDirectory(root, store.account);
         NSDictionary* files = localSaves(directory);
         NSMutableSet* slots = [NSMutableSet setWithArray:files.allKeys];
         [slots addObjectsFromArray:cloud.allKeys];
@@ -407,15 +404,14 @@ NSDictionary* sacred_ios_drive_sync(NSString* token, NSURL* root, bool uploadOnl
     }
 }
 
-NSDictionary* sacred_ios_drive_resolve(NSString* token, NSURL* root, NSDictionary* choice, NSString* hash) {
-    if (!token.length || !root) return nil;
+template<class Store>
+NSDictionary* resolve(Store& store, NSURL* root, NSDictionary* choice, NSString* hash) {
     try {
         NSString* slot = choice[@"slot"];
         if (!validHash(hash) || !slotName(slot)) return nil;
-        DriveStore store(token);
         NSDictionary* latest = heads(store.list()[slot] ?: @{}), *distinct = byHash(latest);
         if (distinct.count < 2 || ![[NSSet setWithArray:latest.allKeys] isEqualToSet:choice[@"heads"]]) return @{@"changed": @YES};
-        NSURL* directory = saves(root), *localFile = localSaves(directory)[slot], *account = accountDirectory(root, store);
+        NSURL* directory = saves(root), *localFile = localSaves(directory)[slot], *account = accountDirectory(root, store.account);
         NSData* local = readSave(localFile);
         NSString* localHash = local ? sha256(local) : @"";
         if (![localHash isEqualToString:choice[@"local"]]) return @{@"changed": @YES};
@@ -434,6 +430,27 @@ NSDictionary* sacred_ios_drive_resolve(NSString* token, NSURL* root, NSDictionar
         if (!same) write(localFile ?: [directory URLByAppendingPathComponent:slot], payload);
         write([account URLByAppendingPathComponent:[slot stringByAppendingPathExtension:@"txt"]], utf8(merged[@"key"]));
         return @{};
+    } catch (const std::exception&) {
+        return nil;
+    }
+}
+}
+
+NSDictionary* sacred_ios_drive_sync(NSString* token, NSURL* root, bool uploadOnly) {
+    if (!token.length || !root) return nil;
+    try {
+        DriveStore store(token);
+        return sync(store, root, uploadOnly);
+    } catch (const std::exception&) {
+        return nil;
+    }
+}
+
+NSDictionary* sacred_ios_drive_resolve(NSString* token, NSURL* root, NSDictionary* choice, NSString* hash) {
+    if (!token.length || !root) return nil;
+    try {
+        DriveStore store(token);
+        return resolve(store, root, choice, hash);
     } catch (const std::exception&) {
         return nil;
     }
