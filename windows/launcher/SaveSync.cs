@@ -13,11 +13,15 @@ namespace SacredWindows
     {
         internal readonly string Slot, Hash, Parent, Id;
         internal readonly long Sequence;
+        internal readonly string[] Parents;
         internal string Key { get { return Sequence.ToString(CultureInfo.InvariantCulture) + "." + Hash; } }
 
-        internal SaveVersion(string slot, string hash, string parent, long sequence, string id)
+        internal SaveVersion(string slot, string hash, string parent, long sequence, string id,
+            IEnumerable<string> mergeParents = null)
         {
             Slot = slot; Hash = hash; Parent = parent; Sequence = sequence; Id = id;
+            Parents = (string.IsNullOrEmpty(parent) ? Enumerable.Empty<string>() : new[] { parent })
+                .Concat(mergeParents ?? Enumerable.Empty<string>()).Distinct(StringComparer.Ordinal).ToArray();
         }
     }
 
@@ -37,6 +41,7 @@ namespace SacredWindows
     static class SaveSync
     {
         internal const int MaxSave = 32 * 1024 * 1024;
+        internal const int MaxAdditionalParents = 25;
         internal static readonly Regex Slot = new Regex(
             @"^(GAME[0-9]{2}\.PAK|HERO[0-9]{2}\.PAX|SAVE[0-9]{2}\.PAK|GAMEF[0-9]\.PAK)$",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -51,15 +56,24 @@ namespace SacredWindows
 
         private static bool DescendsFrom(SaveVersion head, string anchor, Dictionary<string, SaveVersion> history)
         {
-            SaveVersion current = head;
-            for (int i = 0; i <= history.Count; i++)
+            var pending = new Queue<string>();
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            pending.Enqueue(head.Key);
+            while (pending.Count != 0)
             {
-                if (current.Key == anchor || current.Parent == anchor) return true;
-                SaveVersion previous;
-                if (!history.TryGetValue(current.Parent, out previous) || previous.Sequence >= current.Sequence) return false;
-                current = previous;
+                var key = pending.Dequeue();
+                if (key == anchor) return true;
+                SaveVersion version;
+                if (visited.Add(key) && history.TryGetValue(key, out version))
+                    foreach (var parent in version.Parents) pending.Enqueue(parent);
             }
             return false;
+        }
+
+        internal static bool ValidParent(string key, long sequence)
+        {
+            return Key.IsMatch(key ?? "") &&
+                long.Parse(key.Substring(0, key.IndexOf('.')), CultureInfo.InvariantCulture) < sequence;
         }
 
         private static string Anchor(string path)
@@ -193,7 +207,7 @@ namespace SacredWindows
                     List<SaveVersion> versions;
                     if (!cloud.TryGetValue(slot, out versions)) versions = new List<SaveVersion>();
                     var history = versions.GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.First());
-                    var parents = new HashSet<string>(versions.Select(item => item.Parent));
+                    var parents = new HashSet<string>(versions.SelectMany(item => item.Parents));
                     var heads = history.Values.Where(item => !parents.Contains(item.Key)).ToList();
                     var distinct = heads.GroupBy(item => item.Hash).Select(group => group.OrderByDescending(item => item.Sequence).First()).ToList();
                     string path;

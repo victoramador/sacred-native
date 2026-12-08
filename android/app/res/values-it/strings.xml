@@ -287,4 +287,11 @@
     <string name="touch_single_action">Azione singola</string>
     <string name="touch_reset_layout">Ripristinare i comandi predefiniti di questo layout?</string>
     <string name="touch_target_attack">Attacco normale mirato</string>
+    <string name="drive_resolve">Risolvi i conflitti di salvataggio</string>
+    <string name="drive_resolve_slot">Scegli la versione da usare per %1$s</string>
+    <string name="drive_version_device">Salvataggio di questo dispositivo</string>
+    <string name="drive_version_remote">Versione %1$d di Drive · %2$s</string>
+    <string name="drive_resolve_confirm">Questa versione sarà il salvataggio attivo sui dispositivi collegati. Le altre versioni resteranno in Drive e nelle copie protette.</string>
+    <string name="drive_resolved">Versione scelta. Restano %3$d slot in conflitto.</string>
+    <string name="drive_conflict_changed">Il salvataggio è cambiato durante la scelta. Sincronizza di nuovo per vedere le versioni attuali.</string>
 </resources>

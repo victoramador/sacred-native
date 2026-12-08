@@ -124,7 +124,7 @@ final class GoogleDriveStore implements SaveSync.Store {
         List<SaveSync.Version> records = new ArrayList<>();
         String page = "";
         for (int count = 0; count < 100; count++) {
-            JSONObject reply = page(marker(RECORD_TYPE), "id,appProperties", page, "");
+            JSONObject reply = page(marker(RECORD_TYPE), "id,modifiedTime,appProperties", page, "");
             JSONArray files = reply.optJSONArray("files");
             if (files == null) throw new IOException("Missing Drive file list.");
             for (int i = 0; i < files.length(); i++) {
@@ -136,9 +136,16 @@ final class GoogleDriveStore implements SaveSync.Store {
                 long rev = data.optLong("rev", 0);
                 if (!id.matches("[A-Za-z0-9_-]+") || !SaveSync.SLOT.matcher(name).matches()
                         || !SaveSync.HASH.matcher(hash).matches() || rev < 1 || rev > 999999999
-                        || (!parent.isEmpty() && (!SaveSync.KEY.matcher(parent).matches()
-                        || Long.parseLong(parent.substring(0, parent.indexOf('.'))) >= rev))) continue;
-                records.add(new SaveSync.Version(name, hash, parent, rev, id));
+                        || (!parent.isEmpty() && !SaveSync.validParent(parent, rev))) continue;
+                List<String> merged = new ArrayList<>();
+                for (int j = 0; j < SaveSync.MAX_ADDITIONAL_PARENTS; j++) {
+                    String other = data.optString("merge" + j);
+                    if (SaveSync.validParent(other, rev) && !other.equals(parent) && !merged.contains(other)) {
+                        merged.add(other);
+                    }
+                }
+                records.add(new SaveSync.Version(name.toUpperCase(java.util.Locale.ROOT), hash, parent, rev, id,
+                        file.optString("modifiedTime"), merged));
             }
             String next = reply.optString("nextPageToken");
             if (next.isEmpty()) return records;
@@ -160,6 +167,10 @@ final class GoogleDriveStore implements SaveSync.Store {
             JSONObject fields = new JSONObject().put("slot", version.slot).put("hash", version.hash)
                     .put("rev", Long.toString(version.sequence)).put("sacredNative", RECORD_TYPE);
             if (!version.parent.isEmpty()) fields.put("base", version.parent);
+            int index = 0;
+            for (String parent : version.parents) {
+                if (!parent.equals(version.parent)) fields.put("merge" + index++, parent);
+            }
             int extension = version.slot.lastIndexOf('.');
             String name = version.slot.substring(0, extension) + " - v" + version.sequence + " - "
                     + version.hash.substring(0, 12) + version.slot.substring(extension);

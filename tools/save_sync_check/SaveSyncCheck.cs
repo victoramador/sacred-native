@@ -108,6 +108,25 @@ namespace SacredWindows
                 Check(SaveSync.LocalFiles(Path.Combine(game, "SAVE")).ContainsKey("GAME04.PAK"), "SAVE argument not normalized");
             });
 
+            Run("Windows follows an Android resolution from either conflicting parent", root =>
+            {
+                string game = Path.Combine(root, "game"), state = Path.Combine(root, "state");
+                string slot = Path.Combine(game, "save", "GAME01.PAK");
+                var cloud = new FakeCloud();
+                Put(slot, "mine");
+                SaveSync.Run(cloud, game, state, true);
+                var mine = cloud.Versions.Single();
+                cloud.Seed("GAME01.PAK", "phone", "", 1);
+                var phone = cloud.Versions.Last();
+                cloud.Upload(new SaveVersion(phone.Slot, phone.Hash, phone.Key, 2, "merged", new[] { mine.Key }),
+                    Encoding.UTF8.GetBytes("phone"));
+                var received = SaveSync.Run(cloud, game, state, false);
+                Check(received.Conflicts == 0 && received.Received == 1, "Windows did not follow the merged save");
+                Check(File.ReadAllText(slot) == "phone", "Windows loaded a different version");
+                Put(slot, "Windows progress");
+                Check(SaveSync.Run(cloud, game, state, true).Sent == 1, "Windows did not publish the next change");
+            });
+
             Run("cloud-only slot is written into the existing save folder", root =>
             {
                 string game = Path.Combine(root, "game"), state = Path.Combine(root, "state");

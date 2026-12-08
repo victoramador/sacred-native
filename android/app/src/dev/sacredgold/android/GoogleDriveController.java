@@ -1,6 +1,7 @@
 package dev.sacredgold.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -19,6 +20,12 @@ import java.util.Collections;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import java.nio.file.Files;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.ArrayList;
+import java.util.List;
 
 final class GoogleDriveController {
     static final int AUTH = 31, GAME = 32, EXPORT = 33;
@@ -29,6 +36,9 @@ final class GoogleDriveController {
     private boolean busy, linking, sendOnly;
     private Runnable after;
     private String status;
+    private List<SaveSync.Conflict> conflicts = Collections.emptyList();
+    private SaveSync.Conflict resolving;
+    private String chosenHash;
 
     GoogleDriveController(ImportActivity activity) {
         this.activity = activity;
@@ -39,6 +49,7 @@ final class GoogleDriveController {
 
     boolean linked() { return preferences.contains(ACCOUNT); }
     boolean busy() { return busy; }
+    boolean hasConflicts() { return !conflicts.isEmpty(); }
     String status() {
         if (busy) return activity.text(R.string.drive_working);
         return status == null ? activity.text(linked() ? R.string.drive_linked : R.string.drive_unlinked) : status;
@@ -53,9 +64,50 @@ final class GoogleDriveController {
     }
     void afterGame() { if (linked()) authorize(false, false, true, null); }
 
+    void chooseConflict() {
+        if (busy || !linked() || conflicts.isEmpty()) return;
+        List<SaveSync.Conflict> available = new ArrayList<>(conflicts);
+        String[] slots = new String[available.size()];
+        for (int i = 0; i < slots.length; i++) slots[i] = available.get(i).slot;
+        new AlertDialog.Builder(activity).setTitle(activity.text(R.string.drive_resolve))
+                .setItems(slots, (dialog, index) -> chooseVersion(available.get(index)))
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void chooseVersion(SaveSync.Conflict conflict) {
+        List<String> hashes = new ArrayList<>(), options = new ArrayList<>();
+        if (!conflict.localHash.isEmpty()) {
+            hashes.add(conflict.localHash);
+            options.add(activity.text(R.string.drive_version_device));
+        }
+        for (SaveSync.Version version : conflict.choices) {
+            if (version.hash.equals(conflict.localHash)) continue;
+            hashes.add(version.hash);
+            String date = "";
+            if (!version.modified.isEmpty()) {
+                try {
+                    date = " · " + OffsetDateTime.parse(version.modified).atZoneSameInstant(ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT));
+                } catch (java.time.DateTimeException ignored) { }
+            }
+            options.add(activity.text(R.string.drive_version_remote, version.sequence, version.hash.substring(0, 8)) + date);
+        }
+        new AlertDialog.Builder(activity).setTitle(activity.text(R.string.drive_resolve_slot, conflict.slot))
+                .setItems(options.toArray(new String[0]), (dialog, index) -> new AlertDialog.Builder(activity)
+                        .setTitle(options.get(index)).setMessage(activity.text(R.string.drive_resolve_confirm))
+                        .setPositiveButton(android.R.string.ok, (confirm, which) -> {
+                            if (busy) return;
+                            resolving = conflict;
+                            chosenHash = hashes.get(index);
+                            authorize(false, true, false, null);
+                        }).setNegativeButton(android.R.string.cancel, null).show())
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
     void disconnect() {
         if (busy) return;
         preferences.edit().remove(ACCOUNT).apply();
+        conflicts = Collections.emptyList();
         status = null;
         activity.refreshDriveSettings();
     }
@@ -107,6 +159,8 @@ final class GoogleDriveController {
         }
         String expected = preferences.getString(ACCOUNT, "");
         boolean link = linking, outgoing = sendOnly;
+        SaveSync.Conflict selection = resolving;
+        String hash = chosenHash;
         new Thread(() -> {
             try {
                 GoogleDriveStore store = new GoogleDriveStore(token);
@@ -118,9 +172,19 @@ final class GoogleDriveController {
                     store.prepare();
                     preferences.edit().putString(ACCOUNT, store.account()).apply();
                 }
+                if (selection != null) SaveSync.resolve(store, profile, state, selection, hash);
                 SaveSync.Result result = SaveSync.run(store, profile, state, outgoing);
-                activity.runOnUiThread(() -> finish(result.conflicts == 0 ? R.string.drive_result : R.string.drive_conflict,
-                        result.sent, result.received, result.conflicts));
+                activity.runOnUiThread(() -> {
+                    conflicts = result.choices;
+                    int message = result.conflicts == 0 ? R.string.drive_result : R.string.drive_conflict;
+                    if (selection != null) message = R.string.drive_resolved;
+                    finish(message, result.sent, result.received, result.conflicts);
+                });
+            } catch (SaveSync.ChangedConflict error) {
+                activity.runOnUiThread(() -> {
+                    conflicts = Collections.emptyList();
+                    finish(R.string.drive_conflict_changed);
+                });
             } catch (IOException | SecurityException error) {
                 activity.runOnUiThread(() -> finish(R.string.drive_error));
             }
@@ -132,6 +196,8 @@ final class GoogleDriveController {
         status = activity.text(message, args);
         Runnable completion = after;
         after = null;
+        resolving = null;
+        chosenHash = null;
         if (activity.isFinishing() || activity.isDestroyed()) return;
         activity.refreshDriveSettings();
         if (completion == null || message == R.string.drive_error || message == R.string.drive_conflict

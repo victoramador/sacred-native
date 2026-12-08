@@ -8,7 +8,7 @@
 
 Sync covers campaign saves (`GAME##.PAK`), quicksave/auxiliary slot files (`SAVE##.PAK`, `GAMEF#.PAK` when present), and exported heroes (`HERO##.PAX`). On Android the game writes `profile/SAVE`; older builds only prepared `profile/save`, so the launcher now moves legacy files into `SAVE` and removes the old folder. Each player supplies their own compatible installation. Saves use your Google Drive storage. The integration uses the standard Drive API tier, which is free within its quotas. [Google Drive API quotas](https://developers.google.com/workspace/drive/api/guides/quotas)
 
-If both devices change the same slot before syncing, the launcher keeps both versions and leaves the local save in its slot. Retrieve the alternatives with **Open save backups** on Windows or **Export save backups** on Android.
+If both devices change the same slot before syncing, the launcher keeps both versions and leaves the local save in its slot. On Android, run **Sync now**, then choose **Resolve save conflicts** and select the slot and version you want to continue. The other versions remain available in Drive and in the protected backups. Sync again in the updated Windows launcher to receive your selection. Use **Open save backups** on Windows or **Export save backups** on Android to retrieve alternatives.
 
 When upgrading from 0.13, click **Connect Google Drive** again to grant access to the visible folder. Saves already downloaded to a device can be uploaded to the new folder. Use version 0.13 to download any saves that exist only in its hidden storage before upgrading. Start with the device that has the save you want to continue.
 

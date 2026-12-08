@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.Space;
 import android.widget.Spinner;
 import android.widget.Switch;
@@ -52,7 +53,7 @@ final class LauncherSettings {
         this.menu = menu;
     }
 
-    View screen(Section selected, boolean detail) {
+    ScrollView screen(Section selected, boolean detail) {
         SacredMenu.Page page = menu.new Page();
         if (detail && (selected == Section.CONTROLS || selected == Section.ONLINE)) {
             Button back = menu.action(activity.text(selected.label), null, false, () -> activity.showSettings(selected));
@@ -326,6 +327,7 @@ final class LauncherSettings {
         note(settings, drive.status());
         if (drive.linked()) {
             driveButton(settings, R.string.drive_sync, drive::sync);
+            if (drive.hasConflicts()) driveButton(settings, R.string.drive_resolve, drive::chooseConflict);
             driveButton(settings, R.string.drive_disconnect, drive::disconnect);
         } else {
             driveButton(settings, R.string.drive_connect, drive::connect);

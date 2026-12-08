@@ -204,6 +204,35 @@ final class SaveSyncCheck {
             check(!anchor(freshState, store, "GAME01.PAK").exists(), "anchor written for a failed first upload");
         });
 
+        run("resolved conflict follows either branch and syncs later writes in both directions", root -> {
+            File phone = new File(root, "phone"), pc = new File(root, "pc");
+            File phoneState = new File(root, "phone-state"), pcState = new File(root, "pc-state");
+            String name = "GAME01.PAK";
+            File phoneSlot = new File(phone, "SAVE/" + name), pcSlot = new File(pc, "SAVE/" + name);
+            FakeStore store = new FakeStore();
+            put(phoneSlot, "original save");
+            check(SaveSync.run(store, phone, phoneState, false).sent == 1, "initial upload");
+            check(SaveSync.run(store, pc, pcState, false).received == 1, "initial download");
+            put(phoneSlot, "phone progress");
+            put(pcSlot, "PC progress");
+            SaveSync.run(store, phone, phoneState, true);
+            SaveSync.run(store, pc, pcState, true);
+            SaveSync.Result conflicts = SaveSync.run(store, phone, phoneState, false);
+            check(conflicts.choices.size() == 1, "missing selectable conflict");
+            SaveSync.resolve(store, phone, phoneState, conflicts.choices.get(0),
+                    SaveSync.digest("phone progress".getBytes(StandardCharsets.UTF_8)));
+            check(SaveSync.run(store, pc, pcState, false).received == 1, "PC did not follow its branch to the merge");
+            check(text(pcSlot).equals("phone progress"), "incorrect selected save");
+            check(SaveSync.run(store, phone, phoneState, false).conflicts == 0, "merged alternatives still active");
+            put(pcSlot, "new progress on PC");
+            check(SaveSync.run(store, pc, pcState, true).sent == 1, "PC did not upload an overwritten slot");
+            check(SaveSync.run(store, phone, phoneState, false).received == 1, "phone did not receive PC progress");
+            put(phoneSlot, "new progress on phone");
+            check(SaveSync.run(store, phone, phoneState, true).sent == 1, "phone did not upload an overwritten slot");
+            check(SaveSync.run(store, pc, pcState, false).received == 1, "PC did not receive phone progress");
+            check(text(pcSlot).equals("new progress on phone"), "final save contents differ");
+        });
+
         run("SAVE wins over a legacy duplicate and save/ is merged away (case-sensitive filesystems)", root -> {
             requireCaseSensitive(root);
             File profile = new File(root, "profile"), state = new File(root, "state");
