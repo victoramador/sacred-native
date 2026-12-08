@@ -282,6 +282,8 @@
     <string name="touch_layout_inventory">Layout dell’inventario</string>
     <string name="touch_layout_menus">Layout dei menu</string>
     <string name="touch_layout_select">Scegli il layout tattile</string>
+    <string name="pad_combine">Combina due azioni</string>
+    <string name="pad_first_action">Prima azione</string>
     <string name="touch_add_combination">Aggiungi combinazione</string>
     <string name="touch_second_action">Seconda azione</string>
     <string name="touch_single_action">Azione singola</string>

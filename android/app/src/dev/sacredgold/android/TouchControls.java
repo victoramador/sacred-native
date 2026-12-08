@@ -177,7 +177,7 @@ final class TouchControls extends FrameLayout {
         TouchActions.Action saved = TouchActions.find(preferences.getInt(savedId + "_action", action));
         button.action = initial != null ? initial : saved != null ? saved : TouchActions.find(action);
         TouchActions.Action second = TouchActions.find(preferences.getInt(savedId + "_second", 0));
-        button.secondary = compatible(button.action, second) ? second : null;
+        button.secondary = TouchActions.compatible(button.action, second) ? second : null;
         bind(button);
         button.size = preferences.getInt(savedId + "_size", button.action.isStick() ? STICK_SIZE : DEFAULT_SIZE);
         resize(button);
@@ -352,7 +352,7 @@ final class TouchControls extends FrameLayout {
         int number = 1;
         while (buttons.containsKey("BUTTON" + number)) number++;
         ControlView button = addViewFor("BUTTON" + number, action, false);
-        button.secondary = compatible(action, second) ? second : null;
+        button.secondary = TouchActions.compatible(action, second) ? second : null;
         bind(button);
         saveLayout();
         return button;
@@ -378,19 +378,15 @@ final class TouchControls extends FrameLayout {
             button.size = action.isStick() ? STICK_SIZE : DEFAULT_SIZE;
         }
         button.action = action;
-        if (!compatible(action, button.secondary)) button.secondary = null;
+        if (!TouchActions.compatible(action, button.secondary)) button.secondary = null;
         bind(button);
         resize(button);
         position(button);
         save(button);
     }
 
-    static boolean compatible(TouchActions.Action first, TouchActions.Action second) {
-        return first.canCombine() && second != null && second != first && second.canCombine();
-    }
-
     void changeSecondAction(ControlView button, TouchActions.Action second) {
-        button.secondary = compatible(button.action, second) ? second : null;
+        button.secondary = TouchActions.compatible(button.action, second) ? second : null;
         bind(button);
         save(button);
     }

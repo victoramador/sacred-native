@@ -26,6 +26,7 @@ struct SDL_Cursor;
 struct SDL_Window;
 union SDL_Event;
 namespace sacred {
+enum class AndroidControlPhase;
 std::string default_profile_path();
 // Thrown to the guest side once the host loop has exited: every pending and future host command fails with this,
 // and the guest unwinds into a clean shutdown instead of blocking on a loop that no longer runs.
@@ -174,6 +175,7 @@ public:
     // player waits for Esc to come up again without presenting a frame (Sacred.exe 0x6a147c).
     void pad_key_tap(int key, int hold_ms);
 #ifdef SACRED_MOBILE_INPUT
+    void pad_control(int action, AndroidControlPhase phase);
     void set_android_cursor_only(bool enabled) { android_cursor_only_ = enabled; }
 #ifdef __ANDROID__
     void set_android_inventory_frame(uint64_t frame, bool open) {
@@ -248,7 +250,7 @@ private:
     // SDL thread: a controller event (added, removed, axis, button); updates gamepad_.
     void gamepad_event(const SDL_Event& input);
     // Hands a controller's stand-in event to the guest queue.
-    void deliver_pad(HostEvent event);
+    void deliver_pad(HostEvent event, bool on_sdl_thread = false);
     bool gamepad_enabled_ = false; // SDL thread
     int32_t gamepad_active_ = -1;  // SDL thread: instance id of the controller that last gave input
     GamepadState gamepad_;         // guarded by mutex_
@@ -258,11 +260,11 @@ private:
     bool android_gamepad_reset_ = false;      // guarded by mutex_
     uint32_t android_gamepad_pressed_ = 0;    // guarded by mutex_, short button taps since the last frame
     struct AndroidTouchPress {
-        int fingers;
+        int fingers, pad_buttons;
         std::chrono::steady_clock::time_point minimum;
     };
-    void android_control(int action, int phase);
-    void android_control_part(int action, int phase, std::chrono::steady_clock::time_point now);
+    void android_control(int action, int phase, bool gamepad = false);
+    void android_control_part(int action, int phase, bool gamepad, std::chrono::steady_clock::time_point now);
     void android_control_edge(int action, bool down);
     void cancel_android_controls();
     std::map<int, AndroidTouchPress> android_control_presses_; // SDL thread

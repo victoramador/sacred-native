@@ -43,6 +43,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <set>
 
 namespace sacred {
 class Control;
@@ -59,13 +60,16 @@ enum class AndroidPadAction : uint8_t {
 
 class AndroidPadBindings {
 public:
-    // One launcher argument value (BUTTON:ACTION). A later value for the same button wins.
+    // BUTTON:ACTION or BUTTON:combine-N, where N is a packed mobile control combination.
     bool set(std::string_view binding);
     AndroidPadAction action(uint32_t button) const;
+    int combination(uint32_t button) const;
+    bool uses_control(int action) const;
     uint32_t directions(uint32_t buttons) const;
 
 private:
     std::array<AndroidPadAction, pad::button_count> actions_{};
+    std::array<int, pad::button_count> combinations_{};
 };
 #endif
 
@@ -126,10 +130,13 @@ private:
     void switch_window(const UiView& view, int step);
     void snap_to_cell(const UiView& view, float& x, float& y) const;
     void leave(Control& control);
+    void update_buttons(Control& control, uint32_t buttons);
     void press(Control& control, uint32_t bit, int action);
     void release(Control& control, uint32_t bit);
     void sync_cursor();
+    void key(int action, bool down);
     void pointer_button(int button, bool down);
+    void after_pointer_settles(std::function<void()> press);
     void move_cursor(float x, float y, float speed, float dt, float deadzone);
 #ifdef SACRED_MOBILE_INPUT
     void move_android_cursor(const GamepadState& pad, float dt);
@@ -173,6 +180,7 @@ private:
     bool typing_ = false;
 #ifdef SACRED_MOBILE_INPUT
     AndroidPadBindings android_bindings_;
+    std::set<int> held_combinations_;
     std::array<bool, 2> pointer_buttons_{};
     struct TargetClick {
         uint32_t target = 0;

@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class PadBindings {
+    private static final String COMBINATION = "combine-";
+
     enum Button {
         A("A / ✕"), B("B / ○"), X("X / □"), Y("Y / △"),
         LB("LB / L1"), RB("RB / R1"), LT("LT / L2"), RT("RT / R2"),
@@ -86,10 +88,37 @@ final class PadBindings {
         }
     }
 
+    static final class Combination {
+        final TouchActions.Action first, second;
+
+        Combination(TouchActions.Action first, TouchActions.Action second) {
+            this.first = first;
+            this.second = second;
+        }
+
+        String label(Context context) {
+            return first.label(context) + " + " + second.label(context);
+        }
+    }
+
     private PadBindings() {}
 
     static Action selected(Context context, Button button) {
         return Action.fromId(preferences(context).getString(button.name(), null));
+    }
+
+    static Combination combination(Context context, Button button) {
+        String saved = preferences(context).getString(button.name(), "");
+        if (!saved.startsWith(COMBINATION)) return null;
+        int separator = saved.indexOf('+', COMBINATION.length());
+        if (separator < 0) return null;
+        try {
+            TouchActions.Action first = TouchActions.find(Integer.parseInt(saved.substring(COMBINATION.length(), separator)));
+            TouchActions.Action second = TouchActions.find(Integer.parseInt(saved.substring(separator + 1)));
+            return TouchActions.compatible(first, second) ? new Combination(first, second) : null;
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
     }
 
     static void set(Context context, Button button, Action action) {
@@ -99,6 +128,11 @@ final class PadBindings {
         edit.apply();
     }
 
+    static void setCombination(Context context, Button button, Combination combination) {
+        preferences(context).edit().putString(button.name(),
+            COMBINATION + combination.first.code + "+" + combination.second.code).apply();
+    }
+
     static void reset(Context context) {
         preferences(context).edit().clear().apply();
     }
@@ -106,8 +140,11 @@ final class PadBindings {
     static List<String> arguments(Context context) {
         List<String> arguments = new ArrayList<>();
         for (Button button : Button.values()) {
+            Combination combination = combination(context, button);
             Action action = selected(context, button);
-            if (action != Action.DEFAULT) arguments.add("--android-pad-bind=" + button.name() + ":" + action.id);
+            String binding = combination != null ? COMBINATION + TouchActions.encode(combination.first, combination.second)
+                : action != Action.DEFAULT ? action.id : null;
+            if (binding != null) arguments.add("--android-pad-bind=" + button.name() + ":" + binding);
         }
         return arguments;
     }

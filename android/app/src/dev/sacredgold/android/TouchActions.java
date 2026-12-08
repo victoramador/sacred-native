@@ -61,6 +61,10 @@ final class TouchActions {
         return null;
     }
 
+    static boolean compatible(Action first, Action second) {
+        return first != null && second != null && first != second && first.canCombine() && second.canCombine();
+    }
+
     static int encode(Action first, Action second) {
         if (second == null) return first.code;
         if (second.isModifier() && !first.isModifier()) return second.code | first.code << CONTROL_BITS;

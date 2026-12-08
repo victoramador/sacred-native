@@ -1603,14 +1603,15 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
 #endif
 }
 
-void WindowHost::deliver_pad(HostEvent event) {
+void WindowHost::deliver_pad(HostEvent event, bool on_sdl_thread) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         event.window = input_.window;
     }
 
     if (!event.window) {
-        event.window = first_window();
+        // Mobile controls already run on the SDL thread. A submitted window lookup would wait on itself.
+        event.window = on_sdl_thread ? (windows_.empty() ? 0 : windows_.begin()->first) : first_window();
         if (!event.window) {
             return;
         }
@@ -1701,22 +1702,27 @@ void WindowHost::pad_wheel(int notches) {
 }
 
 #ifdef SACRED_MOBILE_INPUT
-void WindowHost::android_control(int action, int phase_value) {
+void WindowHost::pad_control(int action, AndroidControlPhase phase) {
+    submit([=] { android_control(action, int(phase), true); });
+}
+
+void WindowHost::android_control(int action, int phase_value, bool gamepad) {
     if (android_gamepad_background_ || !android_gamepad_focused_) return;
     const auto phase = AndroidControlPhase(phase_value);
     const int first = action & android_control_mask;
     const int second = action >> android_control_bits;
     const auto now = std::chrono::steady_clock::now();
     if (second && (phase == AndroidControlPhase::Release || phase == AndroidControlPhase::Cancel)) {
-        android_control_part(second, phase_value, now);
-        android_control_part(first, phase_value, now);
+        android_control_part(second, phase_value, gamepad, now);
+        android_control_part(first, phase_value, gamepad, now);
     } else {
-        android_control_part(first, phase_value, now);
-        if (second) android_control_part(second, phase_value, now);
+        android_control_part(first, phase_value, gamepad, now);
+        if (second) android_control_part(second, phase_value, gamepad, now);
     }
 }
 
-void WindowHost::android_control_part(int action, int phase_value, std::chrono::steady_clock::time_point now) {
+void WindowHost::android_control_part(int action, int phase_value, bool gamepad,
+                                      std::chrono::steady_clock::time_point now) {
     const auto phase = AndroidControlPhase(phase_value);
     if (action == android_wheel_up || action == android_wheel_down) {
         if (phase == AndroidControlPhase::Press || phase == AndroidControlPhase::Tap) {
@@ -1727,34 +1733,42 @@ void WindowHost::android_control_part(int action, int phase_value, std::chrono::
 
     auto active = android_control_presses_.find(action);
     if (phase == AndroidControlPhase::Release || phase == AndroidControlPhase::Cancel) {
-        if (active == android_control_presses_.end() || active->second.fingers == 0) return;
-        if (--active->second.fingers == 0 && (phase == AndroidControlPhase::Cancel || active->second.minimum <= now)) {
+        if (active == android_control_presses_.end()) return;
+        auto& press = active->second;
+        int& held = gamepad ? press.pad_buttons : press.fingers;
+        if (held == 0) return;
+        --held;
+        if (press.fingers == 0 && press.pad_buttons == 0 &&
+            (phase == AndroidControlPhase::Cancel || press.minimum <= now)) {
             android_control_edge(action, false);
             android_control_presses_.erase(active);
         }
         return;
     }
-    if (active != android_control_presses_.end() && active->second.fingers > 0) {
-        if (phase == AndroidControlPhase::Press) active->second.fingers++;
+    if (active != android_control_presses_.end() && (active->second.fingers || active->second.pad_buttons)) {
+        if (phase == AndroidControlPhase::Press) {
+            (gamepad ? active->second.pad_buttons : active->second.fingers)++;
+        }
         return;
     }
     if (active != android_control_presses_.end()) android_control_edge(action, false);
 
     // Sacred polls input once per frame. Keep a quick tap visible even if both edges came in together.
+    const bool hold = phase == AndroidControlPhase::Press;
     android_control_presses_.insert_or_assign(action, AndroidTouchPress{
-        phase == AndroidControlPhase::Press ? 1 : 0,
-        now + std::chrono::milliseconds(100)});
+        hold && !gamepad, hold && gamepad, now + std::chrono::milliseconds(100)});
     android_control_edge(action, true);
 }
 
 void WindowHost::android_control_edge(int action, bool down) {
-    switch (action) {
-    case android_left_click: pad_button(SDL_BUTTON_LEFT, down); return;
-    case android_right_click: pad_button(SDL_BUTTON_RIGHT, down); return;
-    case android_middle_click: pad_button(SDL_BUTTON_MIDDLE, down); return;
+    if (action >= android_left_click && action <= android_middle_click) {
+        const int button = action == android_left_click ? SDL_BUTTON_LEFT
+                         : action == android_right_click ? SDL_BUTTON_RIGHT : SDL_BUTTON_MIDDLE;
+        deliver_pad({down ? HostEventKind::MouseDown : HostEventKind::MouseUp, 0, 0, 0, 0, button, {}}, true);
+        return;
     }
 
-    deliver_pad({down ? HostEventKind::KeyDown : HostEventKind::KeyUp, 0, 0, 0, 0, action, {}});
+    deliver_pad({down ? HostEventKind::KeyDown : HostEventKind::KeyUp, 0, 0, 0, 0, action, {}}, true);
     if (!down) return;
     // Like a physical SDL keyboard, send text for printable keys. TranslateMessage handles control characters.
     const auto state = input_state();
@@ -1765,7 +1779,7 @@ void WindowHost::android_control_edge(int action, bool down) {
     keys[0x90] = 1; // The catalog exposes numeric keypad entries explicitly.
     uint16_t character = 0;
     if (us_layout_translate(action, 0, keys, character) && character >= 0x20 && character < 0x7f) {
-        deliver_pad({HostEventKind::Text, 0, 0, 0, 0, 0, std::string(1, char(character))});
+        deliver_pad({HostEventKind::Text, 0, 0, 0, 0, 0, std::string(1, char(character))}, true);
     }
 }
 
@@ -1793,7 +1807,8 @@ void WindowHost::release_taps() {
     for (bool modifiers : {false, true}) {
         for (auto press = android_control_presses_.begin(); press != android_control_presses_.end();) {
             const bool is_modifier = press->first >= 16 && press->first <= 18;
-            if (is_modifier == modifiers && press->second.fingers == 0 && press->second.minimum <= now_android) {
+            if (is_modifier == modifiers && press->second.fingers == 0 && press->second.pad_buttons == 0 &&
+                press->second.minimum <= now_android) {
                 android_control_edge(press->first, false);
                 press = android_control_presses_.erase(press);
             } else {

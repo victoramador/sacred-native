@@ -1,5 +1,7 @@
 package dev.sacredgold.android;
 
+import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.text.InputType;
@@ -21,6 +23,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.Consumer;
 
@@ -285,20 +289,58 @@ final class LauncherSettings {
             activity.showSettings(Section.CONTROLS, true);
         }), menu.full(8));
 
-        PadBindings.Action[] actions = PadBindings.Action.values();
-        String[] labels = new String[actions.length];
-        int[] values = new int[actions.length];
-        for (int index = 0; index < actions.length; index++) {
-            labels[index] = actions[index].label(activity);
-            values[index] = index;
-        }
         for (PadBindings.Button button : PadBindings.Button.values()) {
-            select(panel, button.label(activity), labels, values, PadBindings.selected(activity, button).ordinal(), value -> {
-                if (actions[value] != PadBindings.selected(activity, button)) {
-                    PadBindings.set(activity, button, actions[value]);
-                }
-            });
+            panel.addView(menu.label(button.label(activity)), menu.full(9));
+            Button binding = menu.action(padBindingLabel(button), null, false, null);
+            binding.setOnClickListener(view -> choosePadBinding(button, binding));
+            panel.addView(binding, menu.full(0));
         }
+    }
+
+    private String padBindingLabel(PadBindings.Button button) {
+        PadBindings.Combination combination = PadBindings.combination(activity, button);
+        return combination == null ? PadBindings.selected(activity, button).label(activity)
+            : combination.label(AppLanguage.context(activity));
+    }
+
+    private void choosePadBinding(PadBindings.Button button, Button row) {
+        PadBindings.Action[] actions = PadBindings.Action.values();
+        String[] labels = new String[actions.length + 1];
+        labels[0] = activity.text(R.string.pad_combine);
+        for (int i = 0; i < actions.length; i++) labels[i + 1] = actions[i].label(activity);
+        PadBindings.Combination combination = PadBindings.combination(activity, button);
+        int selected = combination != null ? 0 : PadBindings.selected(activity, button).ordinal() + 1;
+        new AlertDialog.Builder(activity).setTitle(button.label(activity))
+            .setSingleChoiceItems(labels, selected, (dialog, index) -> {
+                dialog.dismiss();
+                if (index == 0) {
+                    choosePadCombinationAction(R.string.pad_first_action, null, combination, first ->
+                        choosePadCombinationAction(R.string.touch_second_action, first, combination, second -> {
+                            PadBindings.setCombination(activity, button, new PadBindings.Combination(first, second));
+                            row.setText(padBindingLabel(button));
+                        }));
+                } else {
+                    PadBindings.set(activity, button, actions[index - 1]);
+                    row.setText(padBindingLabel(button));
+                }
+            }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void choosePadCombinationAction(int title, TouchActions.Action first, PadBindings.Combination current,
+                                            Consumer<TouchActions.Action> chosen) {
+        List<TouchActions.Action> choices = new ArrayList<>();
+        for (TouchActions.Action action : TouchActions.ALL) {
+            if (first == null ? action.canCombine() : TouchActions.compatible(first, action)) choices.add(action);
+        }
+        Context context = AppLanguage.context(activity);
+        String[] labels = new String[choices.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = choices.get(i).label(context);
+        int selected = current == null ? -1 : choices.indexOf(first == null ? current.first : current.second);
+        new AlertDialog.Builder(activity).setTitle(activity.text(title))
+            .setSingleChoiceItems(labels, selected, (dialog, index) -> {
+                dialog.dismiss();
+                chosen.accept(choices.get(index));
+            }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void gameplay(LinearLayout parent) {

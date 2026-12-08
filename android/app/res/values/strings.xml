@@ -282,6 +282,8 @@
     <string name="touch_layout_inventory">Inventory layout</string>
     <string name="touch_layout_menus">Menu layout</string>
     <string name="touch_layout_select">Choose touch layout</string>
+    <string name="pad_combine">Combine two actions</string>
+    <string name="pad_first_action">First action</string>
     <string name="touch_add_combination">Add two-action button</string>
     <string name="touch_second_action">Second action</string>
     <string name="touch_single_action">Single action</string>

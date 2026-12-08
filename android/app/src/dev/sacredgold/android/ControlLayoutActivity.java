@@ -201,7 +201,7 @@ public final class ControlLayoutActivity extends Activity {
         java.util.List<TouchActions.Action> choices = new java.util.ArrayList<>();
         if (target != null) choices.add(null);
         for (TouchActions.Action choice : TouchActions.ALL) {
-            if (TouchControls.compatible(first, choice)) choices.add(choice);
+            if (TouchActions.compatible(first, choice)) choices.add(choice);
         }
         String[] options = new String[choices.size()];
         int current = -1;
