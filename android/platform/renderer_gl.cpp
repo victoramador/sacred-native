@@ -47,24 +47,27 @@ namespace sacred {
 // rebase the index buffer for that draw.
 static void ios_draw_elements(GLenum mode, GLsizei count, GLenum type, const void* offset, GLint base,
                               GLuint& rebased_indices) {
-    using DrawBase = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
-    static DrawBase draw_base = nullptr;
-    static bool resolved = false;
-    if (!resolved) {
-        resolved = true;
-        draw_base = reinterpret_cast<DrawBase>(SDL_GL_GetProcAddress("glDrawElementsBaseVertex"));
-        if (!draw_base) {
-            draw_base = reinterpret_cast<DrawBase>(SDL_GL_GetProcAddress("glDrawElementsBaseVertexEXT"));
-        }
-    }
-
-    if (draw_base) {
-        draw_base(mode, count, type, offset, base);
+    if (base == 0 || count == 0) {
+        glDrawElements(mode, count, type, offset);
         return;
     }
 
-    if (base == 0 || count == 0) {
-        glDrawElements(mode, count, type, offset);
+    using DrawBase = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
+    static const DrawBase draw_base = []() -> DrawBase {
+        // UIKit resolves symbols process-wide, including symbols the current ES context cannot call.
+        if (SDL_GL_ExtensionSupported("GL_OES_draw_elements_base_vertex")) {
+            return reinterpret_cast<DrawBase>(SDL_GL_GetProcAddress("glDrawElementsBaseVertexOES"));
+        }
+
+        if (SDL_GL_ExtensionSupported("GL_EXT_draw_elements_base_vertex")) {
+            return reinterpret_cast<DrawBase>(SDL_GL_GetProcAddress("glDrawElementsBaseVertexEXT"));
+        }
+
+        return nullptr;
+    }();
+
+    if (draw_base) {
+        draw_base(mode, count, type, offset, base);
         return;
     }
 
@@ -103,6 +106,18 @@ static void ios_draw_elements(GLenum mode, GLsizei count, GLenum type, const voi
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, GLuint(element_buffer));
 }
 #endif
+
+static void check_ios_gl([[maybe_unused]] const char* operation) {
+#ifdef __IPHONEOS__
+    static const bool trace = std::getenv("SACRED_IOS_GL_TRACE") != nullptr;
+    if (trace) {
+        const GLenum error = glGetError();
+        if (error != GL_NO_ERROR) {
+            throw GuestFault(std::string("iOS GLES ") + operation + " failed with error " + std::to_string(error));
+        }
+    }
+#endif
+}
 #ifdef SACRED_GL_ES
 constexpr int gl_profile = SDL_GL_CONTEXT_PROFILE_ES;
 #else
@@ -114,6 +129,11 @@ void configure_renderer_window() {
     // the same GL 3.3 core subset; no optional extensions are used.
 #if defined(SACRED_GLES) && !defined(__ANDROID__)
     constexpr int major = 3, minor = 0;
+    // UIKit defaults to an RGB565 drawable. Match the engine's RGBA8 surfaces when presenting them.
+    if (SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8) || SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8) ||
+        SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8) || SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8)) {
+        throw GuestFault(std::string("cannot configure the iOS GL drawable: ") + SDL_GetError());
+    }
 #elif defined(SACRED_GL_ES)
     constexpr int major = 3, minor = 2;
 #elif defined(__APPLE__)
@@ -954,6 +974,7 @@ public:
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
             throw GuestFault("incomplete native depth attachment");
         }
+        check_ios_gl("depth attachment");
     }
 
     void upload(uint32_t id, const std::vector<uint8_t>& rgba, uint32_t x, uint32_t y, uint32_t width,
@@ -978,6 +999,7 @@ public:
             glBindTexture(GL_TEXTURE_2D, value.texture);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
             glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+            check_ios_gl("surface upload");
             return;
         }
 
@@ -1123,7 +1145,6 @@ public:
         if (all) {
             glDisable(GL_SCISSOR_TEST);
             glFrontFace(GL_CCW);
-            glUseProgram(program_);
             integer("texture0", 0);
             integer("texture1", 1);
             integer("groundLight", 2);
@@ -1496,7 +1517,12 @@ public:
         }
 
         current();
+        check_ios_gl("before draw batch");
         shaders();
+        if (!applied_.valid) {
+            // Present can leave the resampling program active. Set the scene program before touching its uniforms.
+            glUseProgram(program_);
+        }
         glBindVertexArray(vao_);
         glBindBuffer(GL_ARRAY_BUFFER, vertices_);
         glBufferData(GL_ARRAY_BUFFER, batch.vertices.size() * sizeof(RenderVertex), batch.vertices.data(),
@@ -1519,6 +1545,7 @@ public:
         if (!batch.skin_rows.empty()) {
             bone_rows_upload(batch.skin_rows);
         }
+        check_ios_gl("draw batch setup");
 
         try {
             for (const auto& item : batch.items) {
@@ -1570,6 +1597,7 @@ public:
                         state = &batch.states[item.state];
                         fit_ = fitted;
                         apply(item, *state, target);
+                        check_ios_gl("ground mesh state");
                     }
 
                     previous = &item;
@@ -1628,6 +1656,7 @@ public:
                     }
 #endif
 
+                    check_ios_gl("ground mesh draw");
                     continue;
                 }
 
@@ -1711,6 +1740,7 @@ public:
                     state = &batch.states[item.state];
                     fit_ = fitted;
                     apply(item, *state, target);
+                    check_ios_gl("scene draw state");
                 }
 
                 previous = &item;
@@ -1726,6 +1756,7 @@ public:
                                              base_vertex);
 #endif
                 }
+                check_ios_gl(item.index_count ? "indexed scene draw" : "array scene draw");
             }
         } catch (...) {
             glBindVertexArray(vao_);
@@ -1750,6 +1781,7 @@ public:
                  uint32_t frame_height, int32_t inset_x, int32_t inset_y, uint32_t inset_width, uint32_t inset_height,
                  const PresentBackdrop* backdrop) override {
         current();
+        check_ios_gl("before presentation");
         auto& value = surface(id);
         if (!value.framebuffer) {
             throw GuestFault("invalid presentation surface");
@@ -1825,6 +1857,7 @@ public:
                               height - box.y - box.height, GL_COLOR_BUFFER_BIT,
                               box.scaled || k != 1 ? GL_LINEAR : GL_NEAREST);
         }
+        check_ios_gl("presentation copy");
 
         const int64_t k = value.scale;
         for (const auto& [path, storage] : captures_) {
@@ -1844,6 +1877,7 @@ public:
         gpu_time_frame();
         const auto swap_start = std::chrono::steady_clock::now();
         SDL_GL_SwapWindow(window_);
+        check_ios_gl("UIKit surface swap");
         perf_log(std::chrono::steady_clock::now() - swap_start);
     }
 
