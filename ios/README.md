@@ -2,7 +2,7 @@
 
 This branch builds **SacredNative.app**, the same game runtime used on Android, for the iOS Simulator.
 
-The first-run screen has a folder picker and a separate private module picker. Select the complete original SCRED1 2.0.2.58 folder with **Choose SCRED1 folder**, then select **Choose module** and open the matching `libsacred_game.dylib`. **Play** becomes available when both are ready. Imports are copied into the app's private application support directory.
+The first-run screen has a folder picker and a private module picker. Select your complete SCRED1 2.0.2.58 or supported English Sacred Gold folder, then select **Choose module** and open the matching `libsacred_game.dylib`. **Play** becomes available when both are ready. The app copies imports into its private application support directory. You can place both source items in **Files → On My iPhone → Sacred Native** before opening the picker.
 
 ## Build your private game module on Windows
 
@@ -40,6 +40,14 @@ xcrun simctl launch "<device-uuid>" dev.sacredgold.ios
 Use Files in the simulator to select the original game folder and private module from a document provider accessible to that simulator.
 
 iOS OpenGL ES is 3.0. The renderer uses that profile there: bone rows are a float texture, and base-vertex draws use the extension when the simulator exposes it. Android keeps OpenGL ES 3.2.
+
+## Settings and saves
+
+The settings share Android's display options, interface languages and controller assignments. The touch editor has independent Gameplay, Inventory and Menus layouts. You can assign key combinations, movement, the mouse pointer, normal attack and combat arts. Import your own hashed PNG texture ZIP in Display and your localized text or exported heroes in Language or Gameplay.
+
+**Join by address** feeds the LAN game browser with the IPv4, port and difficulty you enter. Select the announced game in Sacred's LAN menu. For guest proximity voice, use a private Tailscale game, select the voice mode in Sound and enter the host's session code when joining.
+
+The iOS build maintainer configures `SACRED_IOS_GOOGLE_CLIENT_ID` in CMake or as a GitHub Actions repository variable. Use an iOS client for `dev.sacredgold.ios` in the same Google Cloud project as the Android and Windows clients. The launcher then offers **Connect Google Drive** in Gameplay. The version history lives in the existing **Sacred Native / Guardados** folder and tracks save contents by SHA-256. Use **Resolve save conflicts** to choose which version becomes active after changes on two devices.
 
 ## Test from Windows
 

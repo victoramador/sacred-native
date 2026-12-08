@@ -24,6 +24,10 @@
     <true/>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>UIFileSharingEnabled</key>
+    <true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <true/>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Join Sacred Gold games hosted on your local network.</string>
     <key>NSMicrophoneUsageDescription</key>
