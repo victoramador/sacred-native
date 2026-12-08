@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a private ARM64 iOS Simulator module from the user's own SCRED1 files."""
+"""Build a private ARM64 iOS Simulator module from supported Sacred Gold files."""
 from __future__ import annotations
 
 import argparse
@@ -29,13 +29,14 @@ def executable(name: str) -> str:
 
 
 def build(assets: Path, output: Path, headers: Path, clang: str, linker: str, nm: str, jobs: int) -> None:
-    recipe = ANDROID / "data" / RECIPE.SCRED1_RECIPE
+    scred1 = RECIPE.digest(assets / "Sacred.exe") == RECIPE.SCRED1_SHA256
+    recipe = ANDROID / "data" / (RECIPE.SCRED1_RECIPE if scred1 else "recipe.json.gz")
     if not (headers / "setjmp.h").is_file() or not (headers / "math.h").is_file():
         raise ValueError("Provide the Darwin C headers directory, such as Zig's lib/libc/include/any-macos-any")
     if RECIPE.check(recipe, assets, None):
-        raise ValueError("The original SCRED1 executable and DLLs do not match the supported recipe")
+        raise ValueError("The original executable and DLLs do not match one of the supported editions")
     output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="scred1-objects-", dir=output) as temp:
+    with tempfile.TemporaryDirectory(prefix="sacred-objects-", dir=output) as temp:
         work = Path(temp)
         generated = work / "generated"
         environment = os.environ.copy()
@@ -46,7 +47,9 @@ def build(assets: Path, output: Path, headers: Path, clang: str, linker: str, nm
                        cwd=ANDROID, env=environment, check=True)
         sources = sorted(generated.rglob("*.c"))
         if not (generated / "register.c").is_file() or not sources:
-            raise ValueError("The SCRED1 game module sources were not generated")
+            raise ValueError("The game module sources were not generated")
+        if not scred1:
+            sources.append(ANDROID / "runtime/sacred/native.c")
 
         flags = [clang, f"--target={TARGET}", *DEFINES, *FLAGS, "-mno-outline", "-isystem", str(headers)]
         flags.extend(f"-I{ANDROID / include}" for include in INCLUDES)
@@ -79,7 +82,7 @@ def build(assets: Path, output: Path, headers: Path, clang: str, linker: str, nm
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets", required=True, type=Path, help="your private original SCRED1 folder")
+    parser.add_argument("--assets", required=True, type=Path, help="your private original Sacred Gold folder")
     parser.add_argument("--out", required=True, type=Path, help="private output directory")
     parser.add_argument("--darwin-headers", required=True, type=Path)
     parser.add_argument("--clang", default="clang")

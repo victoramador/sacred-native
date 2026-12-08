@@ -4,7 +4,7 @@ This branch builds **SacredNative.app**, the same game runtime used on Android, 
 
 The first-run screen has a folder picker and a separate private module picker. Select the complete original SCRED1 2.0.2.58 folder with **Choose SCRED1 folder**, then select **Choose module** and open the matching `libsacred_game.dylib`. **Play** becomes available when both are ready. Imports are copied into the app's private application support directory.
 
-## Build your private SCRED1 module on Windows
+## Build your private game module on Windows
 
 Install LLVM with Clang, LLD and LLVM nm available on PATH, plus Python and the Darwin C headers supplied with Zig. Use the same Sacred Native revision as the simulator app.
 
@@ -14,7 +14,7 @@ python ios/build_scred1_module.py --assets "D:\Games\Sacred Gold" `
   --out "D:\Private\SacredNative"
 ```
 
-The script checks your original files and writes `libsacred_game.dylib` for the ARM64 iOS Simulator. Keep it with your own copy. The app archive is built independently and contains only the runtime.
+The script checks your original files and writes `libsacred_game.dylib` for the ARM64 iOS Simulator. It uses the appropriate recipe for SCRED1 or the supported English Sacred Gold edition. Keep it with your own copy. The app archive is built independently and contains only the runtime.
 
 ## Build on macOS
 
