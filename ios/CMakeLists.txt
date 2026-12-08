@@ -35,4 +35,15 @@ set(SACRED_GAME_MODULE ON CACHE BOOL "" FORCE)
 set(SACRED_ANDROID_DEPS "${SACRED_DEPS_DIR}" CACHE PATH "" FORCE)
 set(SACRED_IOS_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
 set(SACRED_IOS_IMPORT "${CMAKE_CURRENT_SOURCE_DIR}/import_game.mm")
+set(SACRED_IOS_MOBILE_UI "${CMAKE_CURRENT_SOURCE_DIR}/mobile_ui.mm")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+file(GLOB SACRED_ANDROID_STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/res/values*/strings.xml")
+set(SACRED_IOS_MOBILE_CATALOG "${CMAKE_CURRENT_BINARY_DIR}/MobileCatalog.json")
+add_custom_command(OUTPUT "${SACRED_IOS_MOBILE_CATALOG}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_mobile_catalog.py" "${SACRED_IOS_MOBILE_CATALOG}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/generate_mobile_catalog.py" ${SACRED_ANDROID_STRINGS}
+        "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/AppSettings.java"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/PadBindings.java"
+    VERBATIM)
+add_custom_target(sacred_mobile_catalog DEPENDS "${SACRED_IOS_MOBILE_CATALOG}")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../android" sacred-runtime)

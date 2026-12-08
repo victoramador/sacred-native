@@ -49,7 +49,7 @@ class Control;
 class Memory;
 class WindowHost;
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 enum class AndroidPadAction : uint8_t {
     standard, unassigned, primary, secondary, back, pause, inventory, overview, world_map,
     heal, concentration, antidote, heal_hirelings, collect, stand_still, show_items,
@@ -73,7 +73,7 @@ class GamepadPlay {
 public:
     // `width` x `height`: the game screen (client area) the cursor moves in.
     GamepadPlay(WindowHost& host, std::function<void(const std::string&)> log, bool trace, int width, int height);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     // Called at startup, before the game can present a frame.
     void set_android_bindings(const AndroidPadBindings& bindings) { android_bindings_ = bindings; }
     void set_android_reference_layout(bool enabled) { reference_layout_ = enabled; }
@@ -117,7 +117,7 @@ private:
 
     Context context(Memory& memory, const UiView& view);
     int action_for(uint32_t bit, bool layer, const UiView& view) const;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     int action_for_android_binding(AndroidPadAction binding, const UiView& view) const;
 #endif
     void navigate(Memory& memory, const GamepadState& pad, const UiView& view, uint64_t now, float dt);
@@ -131,7 +131,7 @@ private:
     void sync_cursor();
     void pointer_button(int button, bool down);
     void move_cursor(float x, float y, float speed, float dt, float deadzone);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     void move_android_cursor(const GamepadState& pad, float dt);
     bool update_android_target_click(Control& control, uint64_t now, bool world_ui);
     bool find_android_target(Control& control, Aim& aim, bool& attacking);
@@ -171,7 +171,7 @@ private:
     bool cursor_mode_ = false, overview_ = false;
     std::array<unsigned, 2> mouse_holds_{};
     bool typing_ = false;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     AndroidPadBindings android_bindings_;
     std::array<bool, 2> pointer_buttons_{};
     struct TargetClick {
@@ -209,7 +209,7 @@ private:
     bool walking_ = false;
     uint64_t order_ns_ = 0;
     int32_t walker_x_ = 0, walker_y_ = 0;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     uint64_t walk_command_ns_ = 0;
     float walk_direction_x_ = 0, walk_direction_y_ = 1;
     int32_t walk_goal_x_ = 0, walk_goal_y_ = 0;

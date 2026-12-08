@@ -1,6 +1,6 @@
 #include "qa.h"
 #include "window_host.h"
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 #include "android_input.h"
 #include "../runtime/win32/keyboard_layout.h"
 #endif
@@ -10,6 +10,9 @@
 #include "display_safe_area.h"
 #include "../runtime/process/memory.h"
 #include <SDL.h>
+#ifdef __IPHONEOS__
+void sacred_ios_attach_controls(SDL_Window* window);
+#endif
 #include <algorithm>
 #include <future>
 #include <iostream>
@@ -56,7 +59,7 @@ void WindowHost::video() {
     }
 
     set_app_identity();
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
@@ -396,8 +399,8 @@ uint32_t WindowHost::create_window(const std::string& title, int x, int y, int w
         select_display();
         configure_renderer_window();
         uint32_t flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | (borderless ? uint32_t(SDL_WINDOW_BORDERLESS) : 0u);
-#ifdef __ANDROID__
-        // Android owns the native surface size. Keep the requested game dimensions in logical_.
+#ifdef SACRED_MOBILE_INPUT
+        // The mobile platform owns the native surface size. Keep the guest size in logical_.
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 #endif
 #ifdef __APPLE__
@@ -447,6 +450,11 @@ void WindowHost::show_window(uint32_t id, bool visible) {
         if (visible) {
             SDL_ShowWindow(found->second);
             SDL_RaiseWindow(found->second);
+#ifdef __IPHONEOS__
+            if (logical_[id].width >= 640 && logical_[id].height >= 480) {
+                sacred_ios_attach_controls(found->second);
+            }
+#endif
             // SACRED_FULLSCREEN=1 starts the first shown window fullscreen (Alt+Enter toggles it later).
             static bool start_fullscreen = [] {
                 const char* v = std::getenv("SACRED_FULLSCREEN");
@@ -715,13 +723,13 @@ void WindowHost::pump(const SDL_Event* initial) {
                         {}};
         switch (input.type) {
         case SDL_USEREVENT:
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             if (input.user.code == android_control_event) {
                 android_control(int(input.user.windowID / 4), int(input.user.windowID % 4));
             }
 #endif
             continue;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         case SDL_APP_WILLENTERBACKGROUND:
         case SDL_APP_DIDENTERBACKGROUND: {
             android_gamepad_background_ = true;
@@ -806,7 +814,7 @@ void WindowHost::pump(const SDL_Event* initial) {
                 continue;
             }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             if (input.button.which == SDL_TOUCH_MOUSEID && input.button.button == SDL_BUTTON_LEFT) {
                 if (android_cursor_only_) continue;
                 const auto now = std::chrono::steady_clock::now();
@@ -1047,7 +1055,7 @@ void WindowHost::pump(const SDL_Event* initial) {
             continue; // Backend notifications without a registered guest consumer.
         }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (event.kind == HostEventKind::FocusLost) cancel_android_controls();
 #endif
         std::function<void()> notify;
@@ -1058,7 +1066,7 @@ void WindowHost::pump(const SDL_Event* initial) {
                 if (event.window) {
                     VirtualCursor& cursor = cursors_[event.window];
                     bool live = false;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
                     const bool touch = (input.type == SDL_MOUSEMOTION ? input.motion.which : input.button.which)
                                        == SDL_TOUCH_MOUSEID;
 #else
@@ -1164,14 +1172,14 @@ void WindowHost::pump(const SDL_Event* initial) {
             case HostEventKind::KeyUp:
                 input_.keys.reset(size_t(event.value));
                 break;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             case HostEventKind::FocusGained:
                 android_gamepad_focused_ = true;
                 gamepad_.connected = !android_gamepad_background_ && gamepad_active_ >= 0;
                 break;
 #endif
             case HostEventKind::FocusLost:
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
                 android_touch_minimum_ = {};
                 android_touch_release_pending_ = false;
                 android_gamepad_focused_ = false;
@@ -1391,7 +1399,7 @@ void WindowHost::enable_gamepad() {
         }
 
         gamepad_enabled_ = true;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         // Android can already have an InputDevice at activity start, before SDL's hotplug event is pumped.
         const int devices = SDL_NumJoysticks();
         for (int device = 0; device < devices; ++device) {
@@ -1404,7 +1412,7 @@ void WindowHost::enable_gamepad() {
 
 GamepadState WindowHost::gamepad_state() {
     std::lock_guard<std::mutex> lock(mutex_);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     GamepadState observed = gamepad_;
     observed.buttons |= android_gamepad_pressed_;
     observed.reset = android_gamepad_reset_;
@@ -1424,7 +1432,7 @@ void WindowHost::open_gamepad(int device) {
     if (SDL_GameController* controller = SDL_GameControllerOpen(device)) {
         const char* name = SDL_GameControllerName(controller);
         std::fprintf(stderr, "GAMEPAD added \"%s\"\n", name ? name : "?");
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (gamepad_active_ < 0) {
             gamepad_active_ = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller));
             std::lock_guard<std::mutex> lock(mutex_);
@@ -1458,7 +1466,7 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
             gamepad_active_ = -1;
             std::lock_guard<std::mutex> lock(mutex_);
             gamepad_ = {};
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             android_gamepad_reset_ = true;
             android_gamepad_pressed_ = 0;
 #endif
@@ -1471,7 +1479,7 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
         return;
     }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     if (android_gamepad_background_ || !android_gamepad_focused_) {
         return;
     }
@@ -1513,14 +1521,14 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
         {SDL_CONTROLLER_BUTTON_DPAD_LEFT, pad::Left},
         {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, pad::Right},
     };
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     uint32_t pressed = 0;
 #endif
     for (const auto& [button, bit] : buttons) {
         if (SDL_GameControllerGetButton(controller, button)) {
             state.buttons |= bit;
         }
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (input.type == SDL_CONTROLLERBUTTONDOWN && input.cbutton.button == button) {
             pressed = bit;
         }
@@ -1537,7 +1545,7 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
 
     std::lock_guard<std::mutex> lock(mutex_);
     gamepad_ = state;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     android_gamepad_reset_ = android_gamepad_reset_ || switching;
     android_gamepad_pressed_ = (switching ? 0u : android_gamepad_pressed_) | pressed;
 #endif
@@ -1640,7 +1648,7 @@ void WindowHost::pad_wheel(int notches) {
     deliver_pad(std::move(event));
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 void WindowHost::android_control(int action, int phase_value) {
     if (android_gamepad_background_ || !android_gamepad_focused_) return;
     const auto phase = AndroidControlPhase(phase_value);
@@ -1722,7 +1730,7 @@ void WindowHost::pad_key_tap(int key, int hold_ms) {
 }
 
 void WindowHost::release_taps() {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     const auto now_android = std::chrono::steady_clock::now();
     if (android_touch_release_pending_ && android_touch_minimum_ <= now_android) {
         android_touch_release_pending_ = false;

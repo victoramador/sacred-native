@@ -448,11 +448,15 @@ Java_dev_sacredgold_android_TouchControls_inventoryOpen(JNIEnv*, jclass) {
 
 extern "C" JNIEXPORT jint JNICALL
 Java_dev_sacredgold_android_TouchControls_nativeUiMode(JNIEnv*, jclass) {
-    const int64_t sample = ui_mode_sample.load(std::memory_order_relaxed);
-    const int64_t sampled_at = sample & ~int64_t{3};
-    return sampled_at && monotonic_ns() - sampled_at < ui_sample_freshness ? jint(sample & 3) : 0;
+    return jint(current_mobile_ui_mode());
 }
 #endif
+
+int current_mobile_ui_mode() {
+    const int64_t sample = ui_mode_sample.load(std::memory_order_relaxed);
+    const int64_t sampled_at = sample & ~int64_t{3};
+    return sampled_at && monotonic_ns() - sampled_at < ui_sample_freshness ? int(sample & 3) : 0;
+}
 
 int sample_android_ui_mode(const Memory& memory, bool reference_layout) {
     const int mode = classify_ui(memory, reference_layout);

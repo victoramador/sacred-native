@@ -98,6 +98,7 @@ add_library(sacred_window STATIC platform/window_host.cpp platform/renderer_gl.c
     platform/fvf.cpp platform/app_icon.cpp)
 target_include_directories(sacred_window PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sacred_window PUBLIC ${SACRED_VIDEO_LIBRARIES} PRIVATE ${SACRED_FONT_LIBRARY})
+target_compile_definitions(sacred_window PUBLIC SACRED_MOBILE_INPUT=1)
 if(SACRED_HOST_IOS)
     target_compile_definitions(sacred_window PUBLIC SACRED_GLES=1)
     target_compile_options(sacred_window PRIVATE -Wno-deprecated-declarations)
@@ -173,9 +174,9 @@ if(SACRED_BUILD_GAME)
         runtime/modules/region_kills.cpp
         runtime/modules/gamepad_play.cpp
         runtime/modules/gamepad_ui.cpp
-        runtime/modules/game_module.cpp)
+        runtime/modules/game_module.cpp platform/android_input.cpp runtime/modules/tap_attack.cpp)
     if(ANDROID)
-        add_library(sacred-native SHARED ${sacred_native_sources} platform/android_input.cpp runtime/modules/tap_attack.cpp)
+        add_library(sacred-native SHARED ${sacred_native_sources})
         set_target_properties(sacred-native PROPERTIES OUTPUT_NAME main)
         target_link_libraries(sacred-native PRIVATE log)
     else()
@@ -199,7 +200,10 @@ if(SACRED_BUILD_GAME)
     endif()
     target_compile_options(sacred-native PRIVATE -Wall -Wextra -Werror -O1 -g1)
     if(SACRED_HOST_IOS)
-        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}")
+        set_source_files_properties("${SACRED_IOS_MOBILE_CATALOG}" PROPERTIES
+            GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
+        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}" "${SACRED_IOS_MOBILE_CATALOG}")
+        add_dependencies(sacred-native sacred_mobile_catalog)
         # A privately built game module resolves these helpers via dyld after the app has launched.
         target_link_options(sacred-native PRIVATE "LINKER:-export_dynamic")
         set_target_properties(sacred-native PROPERTIES

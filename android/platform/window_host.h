@@ -170,7 +170,7 @@ public:
     // A key pressed now and released `hold_ms` later by the host loop, whatever the guest does meanwhile: the movie
     // player waits for Esc to come up again without presenting a frame (Sacred.exe 0x6a147c).
     void pad_key_tap(int key, int hold_ms);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     void set_android_cursor_only(bool enabled) { android_cursor_only_ = enabled; }
 #endif
     std::string start_audio();
@@ -244,7 +244,7 @@ private:
     bool gamepad_enabled_ = false; // SDL thread
     int32_t gamepad_active_ = -1;  // SDL thread: instance id of the controller that last gave input
     GamepadState gamepad_;         // guarded by mutex_
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     bool android_gamepad_background_ = false; // SDL thread
     bool android_gamepad_focused_ = true;     // SDL thread
     bool android_gamepad_reset_ = false;      // guarded by mutex_

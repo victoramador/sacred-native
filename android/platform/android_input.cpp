@@ -1,7 +1,9 @@
 #include "android_input.h"
 
 #include <SDL.h>
+#ifdef __ANDROID__
 #include <jni.h>
+#endif
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -42,9 +44,7 @@ sacred::AndroidTargetAction sacred::take_android_target_action() {
     return AndroidTargetAction(requested & target_action_mask);
 }
 
-extern "C" JNIEXPORT void JNICALL
-Java_dev_sacredgold_android_GameActivity_sendStick(JNIEnv*, jclass, jint index, jfloat x, jfloat y,
-                                                  jboolean active) {
+void sacred::send_touch_stick(int index, float x, float y, bool active) {
     if (index < 0 || index >= 2) return;
     uint64_t value = 0;
     if (active && std::isfinite(x) && std::isfinite(y)) {
@@ -53,21 +53,20 @@ Java_dev_sacredgold_android_GameActivity_sendStick(JNIEnv*, jclass, jint index, 
     sticks[index].store(value, std::memory_order_relaxed);
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_dev_sacredgold_android_GameActivity_sendControl(JNIEnv*, jclass, jint action, jint phase) {
+bool sacred::send_touch_control(int action, int phase) {
     if (action == sacred::android_auto_ability || action == sacred::android_target_attack) {
         const auto kind = action == sacred::android_auto_ability ? sacred::AndroidTargetAction::Ability
                                                                  : sacred::AndroidTargetAction::Attack;
         const auto edge = sacred::AndroidControlPhase(phase);
         if (edge == sacred::AndroidControlPhase::Press || edge == sacred::AndroidControlPhase::Tap) {
-            if (!(SDL_WasInit(SDL_INIT_EVENTS) & SDL_INIT_EVENTS)) return JNI_FALSE;
+            if (!(SDL_WasInit(SDL_INIT_EVENTS) & SDL_INIT_EVENTS)) return false;
             target_request.store((uint64_t(monotonic_ns()) << target_action_bits) | uint64_t(kind), std::memory_order_relaxed);
         } else if (edge == sacred::AndroidControlPhase::Cancel) {
             uint64_t requested = target_request.load(std::memory_order_relaxed);
             while ((requested & target_action_mask) == uint64_t(kind) &&
                    !target_request.compare_exchange_weak(requested, 0, std::memory_order_relaxed)) {}
         }
-        return JNI_TRUE;
+        return true;
     }
     const int first = action & sacred::android_control_mask;
     const int second = action >> sacred::android_control_bits;
@@ -76,12 +75,24 @@ Java_dev_sacredgold_android_GameActivity_sendControl(JNIEnv*, jclass, jint actio
     if (!valid ||
         phase < int(sacred::AndroidControlPhase::Release) || phase > int(sacred::AndroidControlPhase::Cancel) ||
         !(SDL_WasInit(SDL_INIT_EVENTS) & SDL_INIT_EVENTS)) {
-        return JNI_FALSE;
+        return false;
     }
 
     SDL_Event event{};
     event.type = SDL_USEREVENT;
     event.user.code = sacred::android_control_event;
     event.user.windowID = Uint32(action * 4 + phase);
-    return SDL_PushEvent(&event) == 1 ? JNI_TRUE : JNI_FALSE;
+    return SDL_PushEvent(&event) == 1;
 }
+
+#ifdef __ANDROID__
+extern "C" JNIEXPORT void JNICALL
+Java_dev_sacredgold_android_GameActivity_sendStick(JNIEnv*, jclass, jint index, jfloat x, jfloat y, jboolean active) {
+    sacred::send_touch_stick(index, x, y, active == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_sacredgold_android_GameActivity_sendControl(JNIEnv*, jclass, jint action, jint phase) {
+    return sacred::send_touch_control(action, phase) ? JNI_TRUE : JNI_FALSE;
+}
+#endif

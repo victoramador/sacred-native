@@ -1,6 +1,6 @@
 #include "ddraw.h"
 #include "vertices.h"
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 #include "android_hud.h"
 #endif
 #include "../../platform/window_host.h"
@@ -693,11 +693,11 @@ Result DirectDraw::device_method(unsigned slot, const std::vector<uint64_t>& a) 
             ++stat_state_runs_;
         }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         const auto* hud = active_android_hud();
 #endif
         host_->draw(target.window, [&](DrawBatch& batch) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             if (hud && !vertices.transformed) {
                 batch.states.push_back(state);
                 hud->scale_projection(batch.states.back());
@@ -728,7 +728,7 @@ Result DirectDraw::device_method(unsigned slot, const std::vector<uint64_t>& a) 
                 item.raw_offset = uint32_t(batch.raw.size());
                 const uint8_t* bytes = reinterpret_cast<const uint8_t*>(memory.host_address(uint32_t(a[3])));
                 batch.raw.insert(batch.raw.end(), bytes, bytes + size_t(raw.stride) * count);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
                 if (hud && raw.transformed) {
                     hud->scale_vertices(batch.raw.data() + item.raw_offset, raw.stride, count);
                 }
@@ -755,7 +755,7 @@ Result DirectDraw::device_method(unsigned slot, const std::vector<uint64_t>& a) 
             }
 
             batch.vertices.insert(batch.vertices.end(), vertices.vertices.begin(), vertices.vertices.end());
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             if (hud && !raw.stride && vertices.transformed && !vertices.vertices.empty()) {
                 hud->scale_vertices(reinterpret_cast<uint8_t*>(batch.vertices.data() + item.first_vertex),
                                     sizeof(RenderVertex), count);

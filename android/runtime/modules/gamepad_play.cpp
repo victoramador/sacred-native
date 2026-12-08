@@ -11,7 +11,7 @@
 #include <exception>
 #include <utility>
 #include <vector>
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 #include "../../platform/android_input.h"
 #include "attack_intent.h"
 #endif
@@ -42,7 +42,7 @@ constexpr WalkAddresses reference_walk{
 // SCRED1 retains these structures. Its original render loop and order routines are at different addresses.
 constexpr WalkAddresses scred1_walk{
     0x00ad5e78, 0x00ad4bc0, 0x00ab635c, 0x005fe010, 0x006113c0, 0x00617050, 0x0088f95c};
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 constexpr uint32_t scred1_flip_return = 0x0060ea6f;
 #endif
 
@@ -86,7 +86,7 @@ constexpr float aim_range = 450.0f;    // 768-line pixels around the hero
 constexpr float use_range = 260.0f;
 constexpr float aim_cone = 90.0f; // degrees around the stick's direction
 constexpr uint64_t order_check_ns = 200'000'000, search_ns = 150'000'000;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 constexpr float touch_deadzone = 0.06f;
 constexpr float controller_cursor_deadzone = 0.14f;
 constexpr uint64_t turn_interval_ns = 65'000'000;
@@ -97,7 +97,7 @@ constexpr float nudge = 32.0f; // an inventory cell in screen pixels (the UI kee
 constexpr size_t max_pick_entries = 4096;
 
 constexpr int vk_return = 13, vk_escape = 27, vk_space = 32, vk_tab = 9, vk_control = 17, vk_menu = 18;
-#ifndef __ANDROID__
+#ifndef SACRED_MOBILE_INPUT
 constexpr int vk_add = 107, vk_subtract = 109;
 #endif
 
@@ -128,7 +128,7 @@ int bit_index(uint32_t bit) {
     return index;
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 using PadAction = AndroidPadAction;
 
 struct PadButtonLayout {
@@ -171,7 +171,7 @@ constexpr PadActionName android_actions[] = {
 };
 #endif
 
-#ifndef __ANDROID__
+#ifndef SACRED_MOBILE_INPUT
 struct Binding {
     uint32_t button;
     int plain, layered; // with LT held
@@ -212,7 +212,7 @@ float score(float vx, float vy, float dir_x, float dir_y) {
 }
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 bool AndroidPadBindings::set(std::string_view binding) {
     const size_t delimiter = binding.find(':');
     if (delimiter == std::string_view::npos) return false;
@@ -327,7 +327,7 @@ GamepadPlay::Context GamepadPlay::context(Memory& memory, const UiView& view) {
 }
 
 int GamepadPlay::action_for(uint32_t bit, bool layer, const UiView& view) const {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     (void)layer;
     const PadAction binding = android_bindings_.action(bit);
     if (binding != PadAction::standard) return action_for_android_binding(binding, view);
@@ -399,7 +399,7 @@ int GamepadPlay::action_for(uint32_t bit, bool layer, const UiView& view) const 
 #endif
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 int GamepadPlay::action_for_android_binding(AndroidPadAction binding, const UiView& view) const {
     if (context_ == Context::movie) {
         return binding == PadAction::primary || binding == PadAction::back || binding == PadAction::pause
@@ -456,11 +456,11 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
         const uint64_t now = now_ns();
         const float dt = last_ns_ ? std::clamp(float(now - last_ns_) * 1e-9f, 0.0f, 0.1f) : 0.0f;
         last_ns_ = now;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (update_android_target_click(control, now, allow_legacy_movement)) return;
 #endif
         GamepadState pad = host_.gamepad_state();
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         const bool physical_connected = pad.connected;
         const AndroidStick move = android_stick(0), cursor = android_stick(1);
         if (move.active) {
@@ -493,7 +493,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
             pad.connected = true; // QA: no controller, but everything that reads the game runs
         }
 #endif
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (pad.reset || !pad.connected) {
             if (previous_ || walking_ || !pending_.empty() || overview_) {
                 leave(control);
@@ -529,7 +529,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
                 pending_.pop_front();
             }
         };
-#ifndef __ANDROID__
+#ifndef SACRED_MOBILE_INPUT
         update_pointer();
 #endif
 
@@ -553,7 +553,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
 #endif
         }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         // Check the context before dispatching a click. Keep the pointer still for the queued click frame.
         const bool pointer_ready = pending_.empty();
         update_pointer();
@@ -581,7 +581,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
         const uint32_t buttons = pad.buttons & ~suppressed_;
         const uint32_t pressed = buttons & ~previous_, released = previous_ & ~buttons;
         previous_ = buttons;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (pointer_ready) {
             if (context_ == Context::world ||
                 (context_ != Context::movie && (pad.touch_cursor || !physical_connected))) {
@@ -605,7 +605,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
 
         const bool layer = buttons & pad::LT;
         for (uint32_t bit = 1; bit < (1u << pad::button_count); bit <<= 1) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             if (pressed & bit) {
 #else
             if ((pressed & bit) &&
@@ -625,7 +625,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
 }
 
 void GamepadPlay::leave(Control& control) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     pending_.clear();
     resend_ = false;
     home_due_ = 0;
@@ -633,7 +633,7 @@ void GamepadPlay::leave(Control& control) {
     for (uint32_t bit = 1; bit < (1u << pad::button_count); bit <<= 1) {
         release(control, bit);
     }
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     // A tab click can have sent its press but still had its release in the discarded queue.
     pointer_button(1, false);
     pointer_button(3, false);
@@ -645,7 +645,7 @@ void GamepadPlay::leave(Control& control) {
     }
 
     if (walking_) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         stop_walk(control, main_loop_present(control));
 #else
         stop_walk(control, false);
@@ -657,12 +657,12 @@ void GamepadPlay::leave(Control& control) {
 }
 
 void GamepadPlay::press(Control& control, uint32_t bit, int action) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     if (action == none) return;
     const bool already_held = std::find(active_.begin(), active_.end(), action) != active_.end();
 #endif
     active_[size_t(bit_index(bit))] = action;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     if (already_held) return; // Several physical buttons can share the same logical action.
 #endif
     if (action > 0) {
@@ -711,7 +711,7 @@ void GamepadPlay::press(Control& control, uint32_t bit, int action) {
         break;
     case tab_previous:
     case tab_next: {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (mouse_holds_[0] || !pending_.empty()) break;
 #endif
         UiPoint tab;
@@ -737,7 +737,7 @@ void GamepadPlay::press(Control& control, uint32_t bit, int action) {
 
 void GamepadPlay::release(Control&, uint32_t bit) {
     const int action = std::exchange(active_[size_t(bit_index(bit))], none);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     if (action == none || std::find(active_.begin(), active_.end(), action) != active_.end()) return;
 #endif
     if (action > 0) {
@@ -767,7 +767,7 @@ void GamepadPlay::release(Control&, uint32_t bit) {
 }
 
 void GamepadPlay::pointer_button(int button, bool down) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     bool& sent = pointer_buttons_[button == 1 ? 0 : 1];
     if (sent == down) return;
     sent = down;
@@ -818,7 +818,7 @@ void GamepadPlay::move_cursor(float x, float y, float speed, float dt, float dea
     }
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 void GamepadPlay::move_android_cursor(const GamepadState& pad, float dt) {
     move_cursor(pad.rx, pad.ry, 1.0f, dt, pad.touch_cursor ? touch_deadzone : controller_cursor_deadzone);
 }
@@ -991,7 +991,7 @@ void GamepadPlay::navigate(Memory& memory, const GamepadState& pad, const UiView
         }
     }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     move_android_cursor(pad, dt);
 #else
     // The free cursor: the right stick in a list, else the left (the right one scrolls).
@@ -1004,7 +1004,7 @@ void GamepadPlay::navigate(Memory& memory, const GamepadState& pad, const UiView
 #endif
 
     // The direction held: the D-pad, or in a list the left stick (its stronger axis, past half its travel).
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     const uint32_t directions = android_bindings_.directions(pad.buttons);
 #else
     const uint32_t directions = pad.buttons;
@@ -1150,7 +1150,7 @@ bool GamepadPlay::send_walk(Control& control, int x, int y) {
     memory.store32(order + order_mode, order_walk);
     memory.store32(order + order_x, memory.load32(point + 4));
     memory.store32(order + order_y, memory.load32(point + 8));
-#ifndef __ANDROID__
+#ifndef SACRED_MOBILE_INPUT
     memory.store32(order + order_follow, 1);
     // The follow walk lasts while the left button is held: the bit without a press, whose click would path-find.
     hold_left(control, true);
@@ -1158,7 +1158,7 @@ bool GamepadPlay::send_walk(Control& control, int x, int y) {
     call(control, layout.issue_order, thiscall3, {engine, creature, order});
     walker_x_ = int32_t(memory.load32(creature + object_x));
     walker_y_ = int32_t(memory.load32(creature + object_y));
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     // A normal move retains its destination while the second stick moves the mouse. send_order may adjust it.
     walk_goal_x_ = int32_t(memory.load32(order + order_x));
     walk_goal_y_ = int32_t(memory.load32(order + order_y));
@@ -1169,7 +1169,7 @@ bool GamepadPlay::send_walk(Control& control, int x, int y) {
 
 void GamepadPlay::stop_walk(Control& control, bool order) {
     walking_ = false;
-#ifndef __ANDROID__
+#ifndef SACRED_MOBILE_INPUT
     hold_left(control, false);
 #endif
     note("walk stop");
@@ -1195,7 +1195,7 @@ void GamepadPlay::stop_walk(Control& control, bool order) {
 }
 
 void GamepadPlay::world(Control& control, const GamepadState& pad, uint64_t now) {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     const float walk_deadzone = pad.touch_move ? touch_deadzone : dead;
 #else
     constexpr float walk_deadzone = dead;
@@ -1206,7 +1206,7 @@ void GamepadPlay::world(Control& control, const GamepadState& pad, uint64_t now)
         face_y_ = walk.y / walk.length;
     }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     // Mouse and touch interactions take priority over the walking order.
     const bool pad_click = mouse_holds_[0] || mouse_holds_[1];
     if (pad_click || (host_.input_state().buttons & 3u)) {
@@ -1250,7 +1250,7 @@ void GamepadPlay::world(Control& control, const GamepadState& pad, uint64_t now)
     const float radius = move_radius * scale_;
     const int walk_x = std::clamp(int(std::lround(hero_x + face_x_ * radius)), 0, width_ - 1);
     const int walk_y = std::clamp(int(std::lround(hero_y + face_y_ * radius)), 0, height_ - 1);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     auto aim_walk = [&] {
         if (send_walk(control, walk_x, walk_y)) {
             walking_ = true;
@@ -1422,7 +1422,7 @@ uint32_t creature_of(Control& control, uint32_t manager, uint32_t id) {
 }
 }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 bool GamepadPlay::find_android_target(Control& control, Aim& aim, bool& attacking) {
     Memory& memory = control.memory;
     const auto& layout = walk_addresses(reference_layout_);

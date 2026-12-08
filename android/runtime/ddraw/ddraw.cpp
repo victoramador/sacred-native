@@ -428,7 +428,7 @@ void DirectDraw::bind() {
 
     // Keep the base model and respawn effect on Granny's CPU path on Android.
     // Mixing the paths can leave fragments of the white effect instead of the full aura.
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     constexpr bool gpu_skin_default = false;
 #else
     constexpr bool gpu_skin_default = true;

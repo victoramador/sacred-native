@@ -9,6 +9,7 @@
 
 #include "platform/digest.h"
 #include "runtime/process/loader.h"
+#include "mobile_ui.h"
 
 namespace {
 NSString* const errorDomain = @"dev.sacredgold.ios.import";
@@ -209,8 +210,9 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     self.folderButton.accessibilityIdentifier = @"sacred.import.folder";
     self.moduleButton.accessibilityIdentifier = @"sacred.import.module";
     self.playButton.accessibilityIdentifier = @"sacred.import.play";
+    UIButton* settings = [self button:sacred_ios_text(@"settings") action:@selector(openSettings)];
     UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        title, self.status, self.folderButton, self.moduleButton, self.playButton
+        title, self.status, self.folderButton, self.moduleButton, self.playButton, settings
     ]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 12;
@@ -243,7 +245,12 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 
 - (void)pickFolder { [self pick:YES]; }
 - (void)pickModule { [self pick:NO]; }
-- (void)start { if (self.ready) self.play = YES; }
+- (void)openSettings { sacred_ios_show_settings(self.presenter); }
+- (void)start {
+    if (!self.ready) return;
+    if (sacred_ios_commit_game_options()) self.play = YES;
+    else self.status.text = sacred_ios_text(@"profile_save_error");
+}
 
 - (void)documentPicker:(UIDocumentPickerViewController*)controller didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
     (void)controller;

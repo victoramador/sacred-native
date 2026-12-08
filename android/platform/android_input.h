@@ -32,4 +32,6 @@ struct AndroidStick {
 
 AndroidStick android_stick(int index);
 AndroidTargetAction take_android_target_action();
+void send_touch_stick(int index, float x, float y, bool active);
+bool send_touch_control(int action, int phase);
 }
