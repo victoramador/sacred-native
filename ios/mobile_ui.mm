@@ -741,9 +741,9 @@ void addRadios(UIStackView* stack, NSArray<NSString*>* names, NSUInteger selecte
     UIStackView* group = [[UIStackView alloc] init];
     group.axis = UILayoutConstraintAxisVertical;
     for (NSUInteger i = 0; i < names.count; i++) {
-        UIButton* option = action(names[i], nil, ^{ change(i); }, ButtonStyle::Radio);
-        option.selected = i == selected;
-        if (option.selected) option.accessibilityTraits |= UIAccessibilityTraitSelected;
+        const bool active = i == selected;
+        UIButton* option = action(names[i], active ? @"RADIO_ON" : @"RADIO_OFF", ^{ change(i); }, ButtonStyle::Radio);
+        if (active) option.accessibilityTraits |= UIAccessibilityTraitSelected;
         [group addArrangedSubview:option];
     }
     [stack addArrangedSubview:group];
@@ -1157,22 +1157,27 @@ enum class Detail { None, OnlineGuide, Bindings };
     guest.accessibilityLabel = sacred_ios_text(@"guest_difficulty");
     guest.accessibilityValue = names[difficulty];
     guest.showsMenuAsPrimaryAction = YES;
-    guest.changesSelectionAsPrimaryAction = YES;
     __weak UIButton* weakGuest = guest;
     NSMutableArray<UIAction*>* choices = [NSMutableArray array];
     for (NSUInteger i = 0; i < names.count; i++) {
         UIAction* option = [UIAction actionWithTitle:names[i] image:nil identifier:nil handler:^(__unused UIAction* sender) {
             difficulty = i;
             UIButton* button = weakGuest;
+            if (!button) return;
             UIButtonConfiguration* selection = button.configuration;
             selection.title = names[i];
             button.configuration = selection;
             button.accessibilityValue = names[i];
+            NSArray<UIMenuElement*>* options = button.menu.children;
+            for (NSUInteger index = 0; index < options.count; index++) {
+                ((UIAction*)options[index]).state = index == i ? UIMenuElementStateOn : UIMenuElementStateOff;
+            }
+            button.menu = [UIMenu menuWithTitle:@"" children:options];
         }];
         option.state = i == difficulty ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:option];
     }
-    guest.menu = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsSingleSelection children:choices];
+    guest.menu = [UIMenu menuWithTitle:@"" children:choices];
     [defaults addArrangedSubview:guest];
     UILabel* result = note(@"");
     [defaults addArrangedSubview:taskButton(sacred_ios_text(@"save_connection"), ^{

@@ -354,7 +354,10 @@ UIButton* action(NSString* title, NSString* symbol, void (^callback)(), ButtonSt
     const bool radio = style == ButtonStyle::Radio;
     const bool dropdown = style == ButtonStyle::Dropdown;
     UIFont* font = radio || dropdown ? systemText(15) : gameFont(title, primary ? 22 : tab ? 13 : 16, false);
-    UIImage* artwork = buttonIcon(symbol);
+    UIImage* artwork = radio
+        ? [fallback(symbol, 17) imageWithTintColor:tone([symbol isEqualToString:@"RADIO_ON"] ? @"GOLD" : @"MUTED")
+                                    renderingMode:UIImageRenderingModeAlwaysOriginal]
+        : buttonIcon(symbol);
     UIButtonConfiguration* configuration = UIButtonConfiguration.plainButtonConfiguration;
     configuration.title = title;
     configuration.titleLineBreakMode = NSLineBreakByWordWrapping;
@@ -373,10 +376,10 @@ UIButton* action(NSString* title, NSString* symbol, void (^callback)(), ButtonSt
         next.attributedTitle = [[NSAttributedString alloc] initWithString:next.title ?: title attributes:@{
             NSFontAttributeName: font, NSForegroundColorAttributeName: foreground
         }];
-        next.image = radio ? fallback(updated.selected ? @"RADIO_ON" : @"RADIO_OFF", 17)
-            : dropdown ? fallback(@"CHEVRON", 12) : artwork;
+        next.image = dropdown ? fallback(@"CHEVRON", 12) : artwork;
         UIBackgroundConfiguration* background = UIBackgroundConfiguration.clearConfiguration;
         background.cornerRadius = 12;
+        background.backgroundColor = UIColor.clearColor;
         if (!radio && !dropdown) {
             background.strokeWidth = 1;
             background.strokeColor = updated.selected && updated.enabled ? tone(@"GOLD")
