@@ -204,7 +204,8 @@ if(SACRED_BUILD_GAME)
             GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
         target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}"
             "${SACRED_IOS_PRIVATE_GAME}" "${SACRED_IOS_PROFILE_IMPORT}" "${SACRED_IOS_TEXTURE_PACK}"
-            "${SACRED_IOS_PROXIMITY_VOICE}" "${SACRED_IOS_MOBILE_CATALOG}")
+            "${SACRED_IOS_PROXIMITY_VOICE}" "${SACRED_IOS_DRIVE_SAVE}" "${SACRED_IOS_DRIVE_AUTH}"
+            "${SACRED_IOS_MOBILE_CATALOG}")
         add_dependencies(sacred-native sacred_mobile_catalog)
         # A privately built game module resolves these helpers via dyld after the app has launched.
         target_link_options(sacred-native PRIVATE "LINKER:-export_dynamic")
@@ -228,6 +229,8 @@ if(SACRED_BUILD_GAME)
             z
             "-framework UIKit"
             "-framework Foundation"
+            "-framework AuthenticationServices"
+            "-framework Security"
             "-framework UniformTypeIdentifiers"
             "-framework QuartzCore"
             "-framework OpenGLES"

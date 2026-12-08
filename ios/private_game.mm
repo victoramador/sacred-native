@@ -176,3 +176,8 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
     [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
     [presenter presentViewController:prompt animated:YES completion:nil];
 }
+
+void sacred_ios_stop_private_game() {
+    if (announcer) dispatch_source_cancel(announcer);
+    announcer = nullptr;
+}

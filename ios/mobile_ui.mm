@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "mobile_ui.h"
+#include "drive_auth.h"
 #include "profile_import.h"
 #include "proximity_voice.h"
 #include "texture_pack.h"
@@ -839,6 +840,9 @@ enum class ProfileImport { Heroes, Language, TexturePack };
 @property(nonatomic) ProfileImport importKind;
 @property(nonatomic, copy) NSString* importLanguage;
 - (void)render;
+- (void)chooseDriveConflict;
+- (void)chooseDriveVersion:(NSDictionary*)conflict;
+- (void)confirmDriveVersion:(NSDictionary*)conflict hash:(NSString*)hash;
 @end
 
 @implementation SacredMobileSettings
@@ -862,6 +866,54 @@ enum class ProfileImport { Heroes, Language, TexturePack };
 }
 
 - (void)close:(__unused id)sender { [self dismissViewControllerAnimated:YES completion:nil]; }
+
+- (void)chooseDriveConflict {
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"drive_resolve") message:nil
+                                                             preferredStyle:UIAlertControllerStyleAlert];
+    for (NSDictionary* conflict in sacred_ios_drive_conflicts()) {
+        [picker addAction:[UIAlertAction actionWithTitle:conflict[@"slot"] style:UIAlertActionStyleDefault
+                                                 handler:^(__unused UIAlertAction* option) { [self chooseDriveVersion:conflict]; }]];
+    }
+    [picker addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)chooseDriveVersion:(NSDictionary*)conflict {
+    NSString* title = [NSString stringWithFormat:[sacred_ios_text(@"drive_resolve_slot") stringByReplacingOccurrencesOfString:
+        @"%1$s" withString:@"%1$@"], conflict[@"slot"]];
+    UIAlertController* picker = [UIAlertController alertControllerWithTitle:title message:nil preferredStyle:UIAlertControllerStyleAlert];
+    NSString* local = conflict[@"local"];
+    if (local.length) {
+        [picker addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"drive_version_device") style:UIAlertActionStyleDefault
+                                                 handler:^(__unused UIAlertAction* option) { [self confirmDriveVersion:conflict hash:local]; }]];
+    }
+    NSArray* versions = [conflict[@"choices"] sortedArrayUsingComparator:^NSComparisonResult(NSDictionary* a, NSDictionary* b) {
+        const NSComparisonResult order = [b[@"rev"] compare:a[@"rev"]];
+        return order == NSOrderedSame ? [a[@"hash"] compare:b[@"hash"]] : order;
+    }];
+    for (NSDictionary* version in versions) {
+        NSString* hash = version[@"hash"];
+        if ([local isEqualToString:hash]) continue;
+        NSString* format = [sacred_ios_text(@"drive_version_remote") stringByReplacingOccurrencesOfString:@"%2$s" withString:@"%2$@"];
+        NSString* name = [NSString stringWithFormat:format, [version[@"rev"] intValue], [hash substringToIndex:8]];
+        [picker addAction:[UIAlertAction actionWithTitle:name style:UIAlertActionStyleDefault
+                                                 handler:^(__unused UIAlertAction* option) { [self confirmDriveVersion:conflict hash:hash]; }]];
+    }
+    [picker addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)confirmDriveVersion:(NSDictionary*)conflict hash:(NSString*)hash {
+    UIAlertController* confirmation = [UIAlertController alertControllerWithTitle:conflict[@"slot"]
+        message:sacred_ios_text(@"drive_resolve_confirm") preferredStyle:UIAlertControllerStyleAlert];
+    [confirmation addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [confirmation addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"drive_resolve") style:UIAlertActionStyleDefault
+                                                   handler:^(__unused UIAlertAction* option) {
+        sacred_ios_drive_choose(storageRoot(), conflict, hash, ^{ [self render]; });
+        [self render];
+    }]];
+    [self presentViewController:confirmation animated:YES completion:nil];
+}
 
 - (void)chooseProfileFiles:(ProfileImport)kind language:(NSString*)languageCode {
     if (self.importingProfile) return;
@@ -920,6 +972,7 @@ enum class ProfileImport { Heroes, Language, TexturePack };
 - (void)render {
     clearStack(self.form);
     self.title = sacred_ios_text(@"settings");
+    self.navigationItem.rightBarButtonItem.enabled = !self.importingProfile && !sacred_ios_drive_busy();
     __weak SacredMobileSettings* settings = self;
     void (^refresh)() = ^{ [settings render]; };
     NSArray* sectionNames = textKeys(@[@"section_display", @"section_sound", @"section_online", @"section_controls",
@@ -1026,6 +1079,30 @@ enum class ProfileImport { Heroes, Language, TexturePack };
         [self.form addArrangedSubview:taskButton(sacred_ios_text(@"underworld_heroes_import"), ^{
             [settings chooseProfileFiles:ProfileImport::Heroes language:nil];
         })];
+        if (sacred_ios_drive_available()) {
+            [self.form addArrangedSubview:label(sacred_ios_text(@"drive_note"))];
+            [self.form addArrangedSubview:label(sacred_ios_drive_status())];
+            if (!sacred_ios_drive_busy()) {
+                if (sacred_ios_drive_linked()) {
+                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_sync"), ^{
+                        sacred_ios_drive_run(storageRoot(), false, refresh);
+                        refresh();
+                    })];
+                    if (sacred_ios_drive_conflicts().count) {
+                        [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_resolve"), ^{ [settings chooseDriveConflict]; })];
+                    }
+                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_disconnect"), ^{
+                        sacred_ios_drive_disconnect();
+                        refresh();
+                    })];
+                } else {
+                    [self.form addArrangedSubview:taskButton(sacred_ios_text(@"drive_connect"), ^{
+                        sacred_ios_drive_connect(settings, storageRoot(), refresh);
+                        refresh();
+                    })];
+                }
+            }
+        }
     } else {
         NSArray* values = @[@"system", @"en", @"fr", @"de", @"it", @"es"];
         NSArray* names = @[sacred_ios_text(@"language_system"), @"English", @"Français", @"Deutsch", @"Italiano", @"Español"];

@@ -45,9 +45,7 @@ thread_local const AndroidHud* drawing = nullptr;
 thread_local bool mapped_event = false;
 std::atomic<int64_t> inventory_draw_ns{0};
 std::atomic<int64_t> ui_mode_sample{0};
-#ifdef __ANDROID__
 constexpr int64_t ui_sample_freshness = 500'000'000;
-#endif
 
 int64_t monotonic_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(

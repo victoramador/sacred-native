@@ -28,6 +28,7 @@
     <string>Join Sacred Gold games hosted on your local network.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Talk to nearby players in a private Sacred Gold game.</string>
+    @SACRED_IOS_GOOGLE_PLIST@
     <key>UIRequiresFullScreen</key>
     <true/>
     <key>UIStatusBarHidden</key>

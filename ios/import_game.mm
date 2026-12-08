@@ -10,6 +10,7 @@
 #include "platform/digest.h"
 #include "runtime/process/loader.h"
 #include "mobile_ui.h"
+#include "drive_auth.h"
 #include "private_game.h"
 
 namespace {
@@ -153,6 +154,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 
 @interface SacredImport : NSObject <UIDocumentPickerDelegate>
 @property(nonatomic, weak) UIViewController* presenter;
+@property(nonatomic, strong) NSURL* root;
 @property(nonatomic, strong) NSURL* game;
 @property(nonatomic, strong) NSURL* module;
 @property(nonatomic, strong) UIView* panel;
@@ -161,9 +163,11 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 @property(nonatomic, strong) UIButton* moduleButton;
 @property(nonatomic, strong) UIButton* playButton;
 @property(nonatomic, strong) UIButton* joinButton;
+@property(nonatomic, strong) UIButton* settingsButton;
 @property(nonatomic) BOOL pickingFolder;
 @property(nonatomic) BOOL ready;
 @property(nonatomic) BOOL play;
+- (BOOL)beginLaunch;
 @end
 
 @implementation SacredImport
@@ -214,9 +218,9 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     self.folderButton.accessibilityIdentifier = @"sacred.import.folder";
     self.moduleButton.accessibilityIdentifier = @"sacred.import.module";
     self.playButton.accessibilityIdentifier = @"sacred.import.play";
-    UIButton* settings = [self button:sacred_ios_text(@"settings") action:@selector(openSettings)];
+    self.settingsButton = [self button:sacred_ios_text(@"settings") action:@selector(openSettings)];
     UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        title, self.status, self.folderButton, self.moduleButton, self.playButton, self.joinButton, settings
+        title, self.status, self.folderButton, self.moduleButton, self.playButton, self.joinButton, self.settingsButton
     ]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 12;
@@ -254,14 +258,20 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     if (!self.ready) return;
     __weak SacredImport* controller = self;
     sacred_ios_join_game(self.presenter, ^bool {
-        [controller start];
-        return controller.play;
+        return [controller beginLaunch];
     });
 }
-- (void)start {
-    if (!self.ready) return;
-    if (sacred_ios_commit_game_options()) self.play = YES;
-    else self.status.text = sacred_ios_text(@"profile_save_error");
+- (void)start { [self beginLaunch]; }
+- (BOOL)beginLaunch {
+    if (!self.ready || sacred_ios_drive_busy()) return NO;
+    if (!sacred_ios_commit_game_options()) {
+        self.status.text = sacred_ios_text(@"profile_save_error");
+        return NO;
+    }
+    self.folderButton.enabled = self.moduleButton.enabled = self.playButton.enabled = self.joinButton.enabled = self.settingsButton.enabled = NO;
+    if (sacred_ios_drive_linked()) self.status.text = sacred_ios_text(@"drive_working");
+    sacred_ios_drive_run(self.root, false, ^{ self.play = YES; });
+    return YES;
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController*)controller didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
@@ -282,7 +292,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 }
 @end
 
-bool sacred_ios_import() {
+bool sacred_ios_import(bool after_game) {
     @autoreleasepool {
         if (SDL_Init(SDL_INIT_VIDEO) != 0) return false;
         char* pref = SDL_GetPrefPath("Sacred Native", "Sacred Gold");
@@ -301,9 +311,18 @@ bool sacred_ios_import() {
         }
         SacredImport* controller = [[SacredImport alloc] init];
         controller.presenter = info.info.uikit.window.rootViewController;
+        controller.root = root;
         controller.game = [root URLByAppendingPathComponent:@"game" isDirectory:YES];
         controller.module = [root URLByAppendingPathComponent:@"game-modules/libsacred_game.dylib"];
         [controller mount];
+        if (after_game && sacred_ios_drive_linked()) {
+            controller.playButton.enabled = controller.joinButton.enabled = controller.settingsButton.enabled = NO;
+            controller.status.text = sacred_ios_text(@"drive_working");
+            sacred_ios_drive_run(root, true, ^{
+                controller.settingsButton.enabled = YES;
+                [controller refresh:sacred_ios_drive_status()];
+            });
+        }
         std::fprintf(stderr, "IOS_IMPORT ready\n");
         bool quit = false;
         while (!controller.play && !quit) {

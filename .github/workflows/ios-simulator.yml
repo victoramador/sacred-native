@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Fetch SDL2 and FreeType
+      - name: Fetch SDL2, FreeType and minizip-ng
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sacred-deps"
@@ -47,13 +47,28 @@ jobs:
             https://ftp.osuosl.org/pub/blfs/conglomeration/freetype/freetype-2.13.3.tar.xz
           echo "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289  $RUNNER_TEMP/freetype-2.13.3.tar.xz" | shasum -a 256 -c
           tar -xJf "$RUNNER_TEMP/freetype-2.13.3.tar.xz" -C "$RUNNER_TEMP/sacred-deps"
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 45 -o "$RUNNER_TEMP/minizip-ng-4.2.2.tar.gz" \
+            https://codeload.github.com/zlib-ng/minizip-ng/tar.gz/refs/tags/4.2.2
+          echo "71af7b9799856d8b03619df3949e9c1be9703f8de0795af71399ba283cb27aac  $RUNNER_TEMP/minizip-ng-4.2.2.tar.gz" | shasum -a 256 -c
+          tar -xzf "$RUNNER_TEMP/minizip-ng-4.2.2.tar.gz" -C "$RUNNER_TEMP/sacred-deps"
+      - name: Check iOS launcher sources with Apple Clang
+        run: |
+          xcrun --sdk iphonesimulator clang++ -target arm64-apple-ios15.0-simulator \
+            -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -std=c++17 -fobjc-arc -fsyntax-only \
+            -Wall -Wextra -Werror -Wno-deprecated-declarations -Wno-error=shorten-64-to-32 \
+            -DSACRED_MOBILE_INPUT=1 -DSACRED_GLES=1 -I android \
+            -I "$RUNNER_TEMP/sacred-deps/SDL2-2.32.10/include" -I "$RUNNER_TEMP/sacred-deps/minizip-ng-4.2.2" ios/*.mm
       - name: Configure the simulator app
+        env:
+          SACRED_IOS_GOOGLE_CLIENT_ID: ${{ vars.SACRED_IOS_GOOGLE_CLIENT_ID }}
         run: >
           cmake -S ios -B build/ios-sim -G Xcode
           -DCMAKE_SYSTEM_NAME=iOS
           -DCMAKE_OSX_SYSROOT=iphonesimulator
           -DCMAKE_OSX_ARCHITECTURES=arm64
           -DSACRED_DEPS_DIR="$RUNNER_TEMP/sacred-deps"
+          -DFETCHCONTENT_SOURCE_DIR_SACRED_MINIZIP="$RUNNER_TEMP/sacred-deps/minizip-ng-4.2.2"
+          -DSACRED_IOS_GOOGLE_CLIENT_ID="$SACRED_IOS_GOOGLE_CLIENT_ID"
       - name: Build Sacred Native
         run: |
           set +e

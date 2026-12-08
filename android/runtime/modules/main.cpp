@@ -251,6 +251,7 @@ void sacred_ios_expect_voice_peer(uint32_t address, uint16_t port) {
 std::array<int32_t, 5> sacred_ios_voice_position() { return voice_position_bridge.position(); }
 
 void sacred_ios_stop_voice();
+void sacred_ios_stop_private_game();
 #endif
 
 #ifdef __ANDROID__
@@ -1484,27 +1485,11 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 }
 
 #if TARGET_OS_IPHONE
-bool sacred_ios_import();
+bool sacred_ios_import(bool after_game);
 std::vector<std::string> sacred_ios_option_arguments();
 #endif
 
-#if TARGET_OS_IPHONE
-extern "C"
-#endif
-int main(int argc, char** argv) {
-#if TARGET_OS_IPHONE
-    std::vector<std::string> mobile_options;
-    std::vector<char*> mobile_arguments;
-    if (argc < 2) {
-        if (!sacred_ios_import()) return 0;
-        mobile_options = sacred_ios_option_arguments();
-        mobile_arguments.push_back(argv[0]);
-        for (auto& option : mobile_options) mobile_arguments.push_back(option.data());
-        argc = int(mobile_arguments.size());
-        mobile_arguments.push_back(nullptr);
-        argv = mobile_arguments.data();
-    }
-#endif
+static int run_host(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--stop-at-winmain") {
             return run_guest(argc, argv, nullptr);
@@ -1515,7 +1500,12 @@ int main(int argc, char** argv) {
     sacred::scan_system_fonts_soon();
     sacred::WindowHost host;
 #if TARGET_OS_IPHONE
-    struct StopVoice { ~StopVoice() { sacred_ios_stop_voice(); } } stop_voice;
+    struct StopPrivateSession {
+        ~StopPrivateSession() {
+            sacred_ios_stop_voice();
+            sacred_ios_stop_private_game();
+        }
+    } stop_private_session;
 #endif
     int result = 1;
     sacred::HostThread guest([&] {
@@ -1554,4 +1544,25 @@ int main(int argc, char** argv) {
 
     guest.join();
     return result;
+}
+
+#if TARGET_OS_IPHONE
+extern "C"
+#endif
+int main(int argc, char** argv) {
+#if TARGET_OS_IPHONE
+    if (argc < 2) {
+        bool after_game = false;
+        while (sacred_ios_import(after_game)) {
+            auto options = sacred_ios_option_arguments();
+            std::vector<char*> arguments{argv[0]};
+            for (auto& option : options) arguments.push_back(option.data());
+            arguments.push_back(nullptr);
+            run_host(static_cast<int>(arguments.size() - 1), arguments.data());
+            after_game = true;
+        }
+        return 0;
+    }
+#endif
+    return run_host(argc, argv);
 }
