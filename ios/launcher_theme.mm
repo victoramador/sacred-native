@@ -131,9 +131,9 @@ NSDictionary<NSString*, UIImage*>* readIcons(NSURL* game) {
 UIImage* fallback(NSString* key, CGFloat size) {
     if (!key.length) return nil;
     NSDictionary* symbols = @{
-        @"PLAY": @"play.circle.fill", @"HOST": @"plus.circle.fill", @"JOIN": @"person.2.fill",
-        @"CONTROLS": @"gamecontroller.fill", @"IMPORT": @"folder.fill", @"DISPLAY": @"display",
-        @"AUDIO": @"speaker.wave.2.fill", @"ONLINE": @"network", @"EMBLEM": @"safari",
+        @"PLAY": @"play.fill", @"HOST": @"plus.circle.fill", @"JOIN": @"arrow.turn.up.right",
+        @"CONTROLS": @"gearshape.fill", @"IMPORT": @"square.and.arrow.down.fill", @"DISPLAY": @"gearshape.fill",
+        @"ONLINE": @"gearshape.fill", @"EMBLEM": @"gearshape.fill", @"RUNE": @"gearshape.fill",
         @"CHEVRON": @"chevron.down", @"RADIO_ON": @"largecircle.fill.circle", @"RADIO_OFF": @"circle"
     };
     NSString* name = symbols[key];
@@ -143,9 +143,49 @@ UIImage* fallback(NSString* key, CGFloat size) {
     return [UIImage systemImageNamed:name withConfiguration:configuration];
 }
 
+UIImage* speakerIcon() {
+    UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(25, 25)];
+    UIImage* image = [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
+        CGContextRef canvas = context.CGContext;
+        CGContextScaleCTM(canvas, 25.0 / 24, 25.0 / 24);
+        UIColor* gold = tone(@"GOLD");
+        CGContextSetFillColorWithColor(canvas, gold.CGColor);
+        CGContextSetStrokeColorWithColor(canvas, gold.CGColor);
+        CGContextSetLineWidth(canvas, 1.7);
+        CGContextSetLineCap(canvas, kCGLineCapRound);
+        CGContextMoveToPoint(canvas, 3, 8.5);
+        CGContextAddLineToPoint(canvas, 6.7, 8.5);
+        CGContextAddLineToPoint(canvas, 11, 4.8);
+        CGContextAddQuadCurveToPoint(canvas, 12, 4, 12, 5.3);
+        CGContextAddLineToPoint(canvas, 12, 18.7);
+        CGContextAddQuadCurveToPoint(canvas, 12, 20, 11, 19.2);
+        CGContextAddLineToPoint(canvas, 6.7, 15.5);
+        CGContextAddLineToPoint(canvas, 3, 15.5);
+        CGContextAddQuadCurveToPoint(canvas, 2, 15.5, 2, 14.5);
+        CGContextAddLineToPoint(canvas, 2, 9.5);
+        CGContextAddQuadCurveToPoint(canvas, 2, 8.5, 3, 8.5);
+        CGContextClosePath(canvas);
+        CGContextFillPath(canvas);
+        const CGFloat angles[] = {43, 48};
+        const CGFloat widths[] = {7, 11};
+        const CGFloat heights[] = {6, 10};
+        for (int i = 0; i < 2; i++) {
+            CGAffineTransform ellipse = CGAffineTransformMake(widths[i], 0, 0, heights[i], 11, 12);
+            CGMutablePathRef arc = CGPathCreateMutable();
+            CGFloat angle = angles[i] * M_PI / 180;
+            CGPathAddArc(arc, &ellipse, 0, 0, 1, -angle, angle, false);
+            CGContextAddPath(canvas, arc);
+            CGContextStrokePath(canvas);
+            CGPathRelease(arc);
+        }
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
 UIImage* buttonIcon(NSString* key) {
+    if ([key isEqualToString:@"AUDIO"]) return speakerIcon();
     UIImage* source = key.length ? images[key] : nil;
-    if (!source) return fallback(key, 17);
+    if (!source) return [fallback(key, 19) imageWithTintColor:tone(@"GOLD") renderingMode:UIImageRenderingModeAlwaysOriginal];
     CGFloat scale = 25.0 / std::max(source.size.width, source.size.height);
     CGSize size = CGSizeMake(std::ceil(source.size.width * scale), std::ceil(source.size.height * scale));
     UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];

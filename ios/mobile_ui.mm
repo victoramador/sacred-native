@@ -1172,7 +1172,7 @@ enum class Detail { None, OnlineGuide, Bindings };
         option.state = i == difficulty ? UIMenuElementStateOn : UIMenuElementStateOff;
         [choices addObject:option];
     }
-    guest.menu = [UIMenu menuWithTitle:@"" options:UIMenuOptionsSingleSelection children:choices];
+    guest.menu = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsSingleSelection children:choices];
     [defaults addArrangedSubview:guest];
     UILabel* result = note(@"");
     [defaults addArrangedSubview:taskButton(sacred_ios_text(@"save_connection"), ^{
@@ -1377,10 +1377,10 @@ enum class Detail { None, OnlineGuide, Bindings };
         [settings render];
     });
     [group addArrangedSubview:note(sacred_ios_text(@"game_language_note"))];
-    UIButton* import = action(sacred_ios_text(@"game_language_import"), @"IMPORT");
-    import.menu = [UIMenu menuWithTitle:sacred_ios_text(@"game_language_import") children:imports];
-    import.showsMenuAsPrimaryAction = YES;
-    [group addArrangedSubview:import];
+    UIButton* importLanguage = action(sacred_ios_text(@"game_language_import"), @"IMPORT");
+    importLanguage.menu = [UIMenu menuWithTitle:sacred_ios_text(@"game_language_import") children:imports];
+    importLanguage.showsMenuAsPrimaryAction = YES;
+    [group addArrangedSubview:importLanguage];
 }
 
 - (void)render {

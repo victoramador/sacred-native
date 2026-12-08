@@ -249,6 +249,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     view.clipsToBounds = YES;
     UIImageView* rune = [[UIImageView alloc] initWithImage:icon(@"RUNE")];
     rune.alpha = .24;
+    rune.tintColor = tone(@"GOLD");
     rune.contentMode = UIViewContentModeScaleAspectFit;
     rune.translatesAutoresizingMaskIntoConstraints = NO;
     [view addSubview:rune];
