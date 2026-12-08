@@ -4,6 +4,9 @@
 #include "renderer.h"
 #include "virtual_cursor.h"
 #include "wheel_notches.h"
+#ifdef __ANDROID__
+#include "android_inventory_touch.h"
+#endif
 #include <atomic>
 #include <bitset>
 #include <condition_variable>
@@ -171,6 +174,9 @@ public:
     void pad_key_tap(int key, int hold_ms);
 #ifdef __ANDROID__
     void set_android_cursor_only(bool enabled) { android_cursor_only_ = enabled; }
+    void set_android_inventory_frame(uint64_t frame, bool open) {
+        android_inventory_frame_.store((frame << 1) | uint64_t(open), std::memory_order_relaxed);
+    }
 #endif
     std::string start_audio();
     void stop_audio();
@@ -257,6 +263,8 @@ private:
     void cancel_android_controls();
     std::map<int, AndroidTouchPress> android_control_presses_; // SDL thread
     std::atomic_bool android_cursor_only_{false};
+    std::atomic<uint64_t> android_inventory_frame_{0};
+    AndroidInventoryTouch android_inventory_touch_; // SDL thread
     std::chrono::steady_clock::time_point android_touch_minimum_{};
     bool android_touch_release_pending_ = false;
 #endif

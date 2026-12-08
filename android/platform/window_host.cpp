@@ -700,8 +700,27 @@ void WindowHost::pump(const SDL_Event* initial) {
         input = *initial;
     }
 
-    while (pending || SDL_PollEvent(&input)) {
+    for (;;) {
+#ifdef __ANDROID__
+        const uint64_t inventory_frame = android_inventory_frame_.load(std::memory_order_relaxed);
+        bool inventory_touch = false;
+#endif
+        if (!pending && !SDL_PollEvent(&input)) {
+#ifdef __ANDROID__
+            inventory_touch = android_inventory_touch_.take(inventory_frame >> 1, input);
+            if (!inventory_touch) break;
+#else
+            break;
+#endif
+        }
         pending = false;
+#ifdef __ANDROID__
+        if (!inventory_touch && !scripted_pointer_ && !android_cursor_only_ &&
+            !android_gamepad_background_ && android_gamepad_focused_ &&
+            android_inventory_touch_.capture(input, (inventory_frame & 1) != 0)) {
+            continue;
+        }
+#endif
         HostEvent event{HostEventKind::Exposed,
                         0,
                         uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -723,6 +742,7 @@ void WindowHost::pump(const SDL_Event* initial) {
         case SDL_APP_WILLENTERBACKGROUND:
         case SDL_APP_DIDENTERBACKGROUND: {
             android_gamepad_background_ = true;
+            if (android_inventory_touch_.reset()) pad_button(SDL_BUTTON_LEFT, false);
             cancel_android_controls();
             std::lock_guard<std::mutex> lock(mutex_);
             gamepad_ = {};
@@ -805,7 +825,12 @@ void WindowHost::pump(const SDL_Event* initial) {
             }
 
 #ifdef __ANDROID__
-            if (input.button.which == SDL_TOUCH_MOUSEID && input.button.button == SDL_BUTTON_LEFT) {
+            if (inventory_touch && input.type == SDL_MOUSEBUTTONDOWN && android_touch_release_pending_) {
+                pad_button(SDL_BUTTON_LEFT, false);
+                android_touch_release_pending_ = false;
+            }
+            if (!inventory_touch && input.button.which == SDL_TOUCH_MOUSEID &&
+                input.button.button == SDL_BUTTON_LEFT) {
                 if (android_cursor_only_) continue;
                 const auto now = std::chrono::steady_clock::now();
                 if (input.type == SDL_MOUSEBUTTONDOWN) {
@@ -1170,6 +1195,7 @@ void WindowHost::pump(const SDL_Event* initial) {
 #endif
             case HostEventKind::FocusLost:
 #ifdef __ANDROID__
+                android_inventory_touch_.reset();
                 android_touch_minimum_ = {};
                 android_touch_release_pending_ = false;
                 android_gamepad_focused_ = false;
@@ -1874,6 +1900,10 @@ void WindowHost::run_loop() {
 
             if (status) {
                 pump(&event);
+#ifdef __ANDROID__
+            } else {
+                pump();
+#endif
             }
         }
     }
