@@ -203,11 +203,13 @@ if(SACRED_BUILD_GAME)
         set_source_files_properties("${SACRED_IOS_MOBILE_CATALOG}" PROPERTIES
             GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
         set_source_files_properties(${SACRED_IOS_LAUNCHER_FONTS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+        set_source_files_properties("${SACRED_IOS_EMBLEM}" "${SACRED_IOS_ICON_CATALOG}"
+            PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}" "${SACRED_IOS_LAUNCHER_THEME}"
             "${SACRED_IOS_PRIVATE_GAME}" "${SACRED_IOS_PROFILE_IMPORT}" "${SACRED_IOS_TEXTURE_PACK}"
             "${SACRED_IOS_PROXIMITY_VOICE}" "${SACRED_IOS_DRIVE_SAVE}" "${SACRED_IOS_DRIVE_AUTH}"
-            "${SACRED_IOS_MOBILE_CATALOG}" ${SACRED_IOS_LAUNCHER_FONTS})
-        add_dependencies(sacred-native sacred_mobile_catalog)
+            "${SACRED_IOS_MOBILE_CATALOG}" ${SACRED_IOS_LAUNCHER_FONTS} "${SACRED_IOS_ICON_CATALOG}" "${SACRED_IOS_EMBLEM}")
+        add_dependencies(sacred-native sacred_mobile_catalog sacred_ios_icon)
         # A privately built game module resolves these helpers via dyld after the app has launched.
         target_link_options(sacred-native PRIVATE "LINKER:-export_dynamic")
         set_target_properties(sacred-native PROPERTIES
@@ -217,6 +219,7 @@ if(SACRED_BUILD_GAME)
             OUTPUT_NAME "SacredNative"
             MACOSX_BUNDLE_INFO_PLIST "${SACRED_IOS_PLIST}"
             XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "dev.sacredgold.ios"
+            XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
             XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
             XCODE_ATTRIBUTE_DEAD_CODE_STRIPPING "NO"
             XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"

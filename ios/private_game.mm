@@ -1,11 +1,15 @@
 #import <UIKit/UIKit.h>
 
 #include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netdb.h>
 #include <unistd.h>
 #include <zlib.h>
 
 #include <array>
+#include <atomic>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 
@@ -20,6 +24,25 @@ constexpr uint32_t announcementSize = 0xae;
 constexpr uint16_t gameVersion = 56504;
 constexpr std::array<uint32_t, 5> difficultyFlags{0, 0x100, 0x200, 0x400, 0x800};
 dispatch_source_t announcer;
+std::atomic<bool> hostRequested{false};
+std::atomic<uint16_t> hostPort{0};
+
+NSString* lanAddress() {
+    ifaddrs* interfaces = nullptr;
+    if (getifaddrs(&interfaces)) return nil;
+    NSString* chosen = nil;
+    for (const ifaddrs* entry = interfaces; entry; entry = entry->ifa_next) {
+        if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET || !(entry->ifa_flags & IFF_UP) ||
+            (entry->ifa_flags & IFF_LOOPBACK) || std::strncmp(entry->ifa_name, "en", 2) != 0) continue;
+        const auto* address = reinterpret_cast<const sockaddr_in*>(entry->ifa_addr);
+        char buffer[INET_ADDRSTRLEN]{};
+        if (!inet_ntop(AF_INET, &address->sin_addr, buffer, sizeof buffer)) continue;
+        chosen = @(buffer);
+        if (std::strcmp(entry->ifa_name, "en0") == 0) break;
+    }
+    freeifaddrs(interfaces);
+    return chosen;
+}
 
 in_addr resolve(NSString* host) {
     addrinfo hints{};
@@ -228,7 +251,50 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
     [presenter presentViewController:prompt animated:YES completion:nil];
 }
 
+void sacred_ios_host_game(UIViewController* presenter, bool (^launch)(void)) {
+    UIAlertController* instructions = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"host_game")
+        message:sacred_ios_text(@"ios_host_instructions") preferredStyle:UIAlertControllerStyleAlert];
+    instructions.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [instructions addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [instructions addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"play") style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+            if (launch()) hostRequested.store(true);
+        }]];
+    [presenter presentViewController:instructions animated:YES completion:nil];
+}
+
+bool sacred_ios_host_requested() { return hostRequested.load(); }
+uint16_t sacred_ios_host_port() { return hostRequested.load() ? hostPort.load() : 0; }
+
+void sacred_ios_host_listener(uint16_t port) {
+    hostPort.store(port);
+    std::fprintf(stderr, "IOS_LAN_LISTEN port=%u\n", unsigned(port));
+}
+
+void sacred_ios_host_listener_closed(uint16_t port) {
+    hostPort.compare_exchange_strong(port, 0);
+}
+
+void sacred_ios_show_invitation(UIViewController* presenter) {
+    const uint16_t port = sacred_ios_host_port();
+    if (!port || !presenter || presenter.presentedViewController) return;
+    NSString* lan = lanAddress();
+    NSString* vpn = sacred_ios_vpn_address();
+    NSString* address = vpn && lan ? [NSString stringWithFormat:@"%@ / %@", lan, vpn] : (vpn ?: lan);
+    NSString* invite = address ? [NSString stringWithFormat:sacred_ios_text(@"ios_host_invitation_address"), address, int(port)]
+                              : [NSString stringWithFormat:sacred_ios_text(@"ios_host_invitation_port"), int(port)];
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"invite_label")
+        message:invite preferredStyle:UIAlertControllerStyleAlert];
+    alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [alert addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"close") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"copy_invite") style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) { UIPasteboard.generalPasteboard.string = invite; }]];
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 void sacred_ios_stop_private_game() {
     if (announcer) dispatch_source_cancel(announcer);
     announcer = nullptr;
+    hostRequested.store(false);
+    hostPort.store(0);
 }

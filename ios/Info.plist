@@ -19,7 +19,7 @@
     <key>CFBundleShortVersionString</key>
     <string>1.4</string>
     <key>CFBundleVersion</key>
-    <string>7</string>
+    <string>8</string>
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
     <key>LSRequiresIPhoneOS</key>
@@ -29,7 +29,7 @@
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Join Sacred Gold games hosted on your local network.</string>
+    <string>Host and join Sacred Gold games on your local network.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Talk to nearby players in a private Sacred Gold game.</string>
     @SACRED_IOS_GOOGLE_PLIST@

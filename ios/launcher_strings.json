@@ -1,27 +1,37 @@
 {
   "en": {
     "ios_module_import_prompt": "Game data imported. Select the iOS Simulator module for this copy.",
-    "ios_host_unavailable": "This iOS build can join games hosted on Android or Windows.",
+    "ios_host_instructions": "In Sacred, open Multiplayer → Local Network, choose a character and select Create game. Choose the difficulty there. The invitation button appears when the game is listening for players.",
+    "ios_host_invitation_address": "Give your guests the address %1$@, TCP port %2$d and the difficulty chosen in Sacred.",
+    "ios_host_invitation_port": "Give your guests your IPv4 address, TCP port %1$d and the difficulty chosen in Sacred.",
     "ios_drive_unavailable": "Google Drive sign-in isn't configured for this iOS build."
   },
   "es": {
     "ios_module_import_prompt": "Datos del juego importados. Selecciona el módulo del simulador de iOS para esta copia.",
-    "ios_host_unavailable": "Esta versión de iOS puede unirse a partidas alojadas en Android o Windows.",
+    "ios_host_instructions": "En Sacred, abre Multijugador → Red local, elige un personaje y pulsa Crear partida. Elige allí la dificultad. El botón de invitación aparece cuando la partida admite jugadores.",
+    "ios_host_invitation_address": "Comparte con los invitados la dirección %1$@, el puerto TCP %2$d y la dificultad elegida en Sacred.",
+    "ios_host_invitation_port": "Comparte con los invitados tu dirección IPv4, el puerto TCP %1$d y la dificultad elegida en Sacred.",
     "ios_drive_unavailable": "El inicio de sesión de Google Drive está pendiente de configurar en esta versión de iOS."
   },
   "fr": {
     "ios_module_import_prompt": "Données du jeu importées. Sélectionnez le module du simulateur iOS pour cette copie.",
-    "ios_host_unavailable": "Cette version iOS peut rejoindre les parties hébergées sur Android ou Windows.",
+    "ios_host_instructions": "Dans Sacred, ouvrez Multijoueur → Réseau local, choisissez un personnage et créez une partie. Choisissez la difficulté à cette étape. Le bouton d'invitation apparaît lorsque la partie accepte des joueurs.",
+    "ios_host_invitation_address": "Communiquez à vos invités l'adresse %1$@, le port TCP %2$d et la difficulté choisie dans Sacred.",
+    "ios_host_invitation_port": "Communiquez à vos invités votre adresse IPv4, le port TCP %1$d et la difficulté choisie dans Sacred.",
     "ios_drive_unavailable": "La connexion à Google Drive reste à configurer pour cette version iOS."
   },
   "de": {
     "ios_module_import_prompt": "Spieldaten importiert. Wähle das iOS-Simulator-Modul für diese Kopie aus.",
-    "ios_host_unavailable": "Diese iOS-Version kann an Partien teilnehmen, die auf Android oder Windows gehostet werden.",
+    "ios_host_instructions": "Öffne in Sacred Mehrspieler → Lokales Netzwerk, wähle eine Figur und erstelle eine Partie. Stelle dort den Schwierigkeitsgrad ein. Sobald Spieler beitreten können, erscheint die Einladungsschaltfläche.",
+    "ios_host_invitation_address": "Teile deinen Gästen die Adresse %1$@, den TCP-Port %2$d und den in Sacred gewählten Schwierigkeitsgrad mit.",
+    "ios_host_invitation_port": "Teile deinen Gästen deine IPv4-Adresse, den TCP-Port %1$d und den in Sacred gewählten Schwierigkeitsgrad mit.",
     "ios_drive_unavailable": "Die Google-Drive-Anmeldung ist für diese iOS-Version noch nicht eingerichtet."
   },
   "it": {
     "ios_module_import_prompt": "Dati di gioco importati. Seleziona il modulo del simulatore iOS per questa copia.",
-    "ios_host_unavailable": "Questa versione iOS può unirsi alle partite ospitate su Android o Windows.",
+    "ios_host_instructions": "In Sacred, apri Multigiocatore → Rete locale, scegli un personaggio e crea una partita. Scegli lì il livello di difficoltà. Il pulsante di invito appare quando la partita accetta giocatori.",
+    "ios_host_invitation_address": "Comunica agli invitati l'indirizzo %1$@, la porta TCP %2$d e la difficoltà scelta in Sacred.",
+    "ios_host_invitation_port": "Comunica agli invitati il tuo indirizzo IPv4, la porta TCP %1$d e la difficoltà scelta in Sacred.",
     "ios_drive_unavailable": "L'accesso a Google Drive è ancora da configurare per questa versione iOS."
   }
 }

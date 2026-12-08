@@ -79,6 +79,9 @@ sockaddr_in read_addr(Memory& m, uint32_t p) {
     uint8_t raw[16];
     m.read(p, raw, sizeof raw);
     sockaddr_in a{};
+#ifdef __APPLE__
+    a.sin_len = sizeof a;
+#endif
     a.sin_family = AF_INET;
     std::memcpy(&a.sin_port, raw + 2, 2);
     std::memcpy(&a.sin_addr, raw + 4, 4);
@@ -140,6 +143,10 @@ bool sol_option(uint32_t name, int& level, int& option) {
         return false;
     }
 }
+}
+
+Winsock::~Winsock() {
+    for (const auto& entry : sockets_) ::close(entry.second);
 }
 
 int Winsock::host(uint32_t socket) {
@@ -288,18 +295,26 @@ void Winsock::bind() {
     });
     both(3, 1, [this](Control&, const std::vector<uint64_t>& a) { // closesocket
         int fd;
+        uint16_t port = 0;
+        const uint32_t handle = uint32_t(a[0]);
         {
             std::lock_guard<std::mutex> lock(sockets_mutex_);
-            auto it = sockets_.find(uint32_t(a[0]));
+            auto it = sockets_.find(handle);
             if (it == sockets_.end()) {
                 return Result{fail(wsaenotsock), {}};
             }
 
             fd = it->second;
             sockets_.erase(it);
+            auto listener = listeners_.find(handle);
+            if (listener != listeners_.end()) {
+                port = listener->second;
+                listeners_.erase(listener);
+            }
         }
 
         ::close(fd);
+        if (port && on_listener_closed) on_listener_closed(port);
         return Result{0, {}};
     });
     both(22, 2, [this, sock](Control&, const std::vector<uint64_t>& a) { // shutdown
@@ -332,11 +347,16 @@ void Winsock::bind() {
         if (::listen(fd, int(a[1]))) {
             return Result{fail(wsa_error(errno)), {}};
         }
-        if (on_listen) {
+        if (on_listen || on_listener_closed) {
             sockaddr_in address{};
             socklen_t length = sizeof address;
-            if (!::getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length)) {
-                on_listen(ntohs(address.sin_port));
+            if (!::getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length) && address.sin_family == AF_INET) {
+                const uint16_t port = ntohs(address.sin_port);
+                if (on_listener_closed) {
+                    std::lock_guard<std::mutex> lock(sockets_mutex_);
+                    listeners_[uint32_t(a[0])] = port;
+                }
+                if (on_listen) on_listen(port);
             }
         }
         return Result{};

@@ -325,9 +325,11 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     [self.form addArrangedSubview:primary];
     [self.form setCustomSpacing:16 afterView:primary];
     [self.form addArrangedSubview:heading(sacred_ios_text(@"multiplayer"), 25)];
-    UIButton* host = action(sacred_ios_text(@"host_game"), @"HOST");
-    host.enabled = NO;
-    host.accessibilityHint = sacred_ios_text(@"ios_host_unavailable");
+    UIButton* host = action(sacred_ios_text(@"host_game"), @"HOST", ^{
+        sacred_ios_host_game(controller.presenter, ^bool { return [controller beginLaunch]; });
+    });
+    host.enabled = self.ready && !self.busy;
+    host.accessibilityIdentifier = @"sacred.import.host";
     UIButton* join = action(sacred_ios_text(@"join_address"), @"JOIN", ^{ [controller join]; });
     join.enabled = self.ready && !self.busy;
     UIStackView* multiplayer = row(@[host, join], 9);

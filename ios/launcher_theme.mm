@@ -5,6 +5,7 @@
 #include "runtime/ddraw/texture_pak.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 @interface SacredLauncherGradient : UIView
 @end
@@ -135,10 +136,13 @@ NSDictionary<NSString*, UIImage*>* readIcons(NSURL* game) {
 
 UIImage* fallback(NSString* key, CGFloat size) {
     if (!key.length) return nil;
+    if ([key isEqualToString:@"EMBLEM"] || [key isEqualToString:@"RUNE"]) {
+        return [[UIImage imageNamed:@"sacred-native-256"] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    }
     NSDictionary* symbols = @{
         @"PLAY": @"play.fill", @"HOST": @"plus.circle.fill", @"JOIN": @"arrow.turn.up.right",
-        @"CONTROLS": @"gearshape.fill", @"IMPORT": @"square.and.arrow.down.fill", @"DISPLAY": @"gearshape.fill",
-        @"ONLINE": @"gearshape.fill", @"EMBLEM": @"gearshape.fill", @"RUNE": @"gearshape.fill",
+        @"CONTROLS": @"gamecontroller.fill", @"IMPORT": @"square.and.arrow.down.fill", @"DISPLAY": @"display",
+        @"ONLINE": @"network", @"VOICE": @"mic.fill",
         @"CHEVRON": @"chevron.down", @"RADIO_ON": @"largecircle.fill.circle", @"RADIO_OFF": @"circle"
     };
     NSString* name = symbols[key];
@@ -187,10 +191,11 @@ UIImage* speakerIcon() {
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-UIImage* buttonIcon(NSString* key) {
+UIImage* buttonIcon(NSString* key, bool primary) {
     if ([key isEqualToString:@"AUDIO"]) return speakerIcon();
     UIImage* source = key.length ? images[key] : nil;
-    if (!source) return [fallback(key, 19) imageWithTintColor:tone(@"GOLD") renderingMode:UIImageRenderingModeAlwaysOriginal];
+    if (!source) return [fallback(key, 19) imageWithTintColor:primary ? color(0x291d0b) : tone(@"GOLD")
+                                               renderingMode:UIImageRenderingModeAlwaysOriginal];
     CGFloat scale = 25.0 / std::max(source.size.width, source.size.height);
     CGSize size = CGSizeMake(std::ceil(source.size.width * scale), std::ceil(source.size.height * scale));
     UIGraphicsImageRenderer* renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
@@ -238,6 +243,8 @@ void loadArtwork(NSURL* game) {
             titleFont = display;
             bodyFont = body;
             images = art;
+            std::fprintf(stderr, "IOS_ARTWORK title=%d body=%d icons=%lu emblem=%d\n",
+                         display != nil, body != nil, (unsigned long)art.count, art[@"EMBLEM"] != nil);
             [NSNotificationCenter.defaultCenter postNotificationName:artworkChanged object:nil];
         });
     });
@@ -357,7 +364,7 @@ UIButton* action(NSString* title, NSString* symbol, void (^callback)(), ButtonSt
     UIImage* artwork = radio
         ? [fallback(symbol, 17) imageWithTintColor:tone([symbol isEqualToString:@"RADIO_ON"] ? @"GOLD" : @"MUTED")
                                     renderingMode:UIImageRenderingModeAlwaysOriginal]
-        : buttonIcon(symbol);
+        : buttonIcon(symbol, primary);
     UIButtonConfiguration* configuration = UIButtonConfiguration.plainButtonConfiguration;
     configuration.title = title;
     configuration.titleLineBreakMode = NSLineBreakByWordWrapping;

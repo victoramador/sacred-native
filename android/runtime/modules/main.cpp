@@ -252,6 +252,8 @@ std::array<int32_t, 5> sacred_ios_voice_position() { return voice_position_bridg
 
 void sacred_ios_stop_voice();
 void sacred_ios_stop_private_game();
+void sacred_ios_host_listener(uint16_t port);
+void sacred_ios_host_listener_closed(uint16_t port);
 #endif
 
 #ifdef __ANDROID__
@@ -1180,6 +1182,10 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
         sacred::Winsock winsock(control, loader);
         if (!stop) {
+#if TARGET_OS_IPHONE
+            winsock.on_listen = sacred_ios_host_listener;
+            winsock.on_listener_closed = sacred_ios_host_listener_closed;
+#endif
             winsock.bind();
         }
 #ifdef SACRED_MOBILE_INPUT

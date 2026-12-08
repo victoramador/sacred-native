@@ -48,6 +48,19 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/Info.plist" "${SACRED_IOS_PLIST}" @O
 set(SACRED_IOS_IMPORT "${CMAKE_CURRENT_SOURCE_DIR}/import_game.mm")
 set(SACRED_IOS_MOBILE_UI "${CMAKE_CURRENT_SOURCE_DIR}/mobile_ui.mm")
 set(SACRED_IOS_LAUNCHER_THEME "${CMAKE_CURRENT_SOURCE_DIR}/launcher_theme.mm")
+set(SACRED_IOS_EMBLEM "${CMAKE_CURRENT_SOURCE_DIR}/../assets/sacred-native-256.png")
+set(SACRED_IOS_ICON_CATALOG "${CMAKE_CURRENT_BINARY_DIR}/SacredIcons.xcassets")
+set(SACRED_IOS_ICON_SET "${SACRED_IOS_ICON_CATALOG}/AppIcon.appiconset")
+file(MAKE_DIRECTORY "${SACRED_IOS_ICON_SET}")
+file(WRITE "${SACRED_IOS_ICON_CATALOG}/Contents.json" [=[{"info":{"author":"xcode","version":1}}]=])
+file(WRITE "${SACRED_IOS_ICON_SET}/Contents.json"
+    [=[{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}]=])
+add_custom_command(OUTPUT "${SACRED_IOS_ICON_SET}/AppIcon.png"
+    COMMAND xcrun --sdk macosx swift "${CMAKE_CURRENT_SOURCE_DIR}/build_app_icon.swift"
+        "${SACRED_IOS_EMBLEM}" "${SACRED_IOS_ICON_SET}/AppIcon.png"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/build_app_icon.swift" "${SACRED_IOS_EMBLEM}"
+    VERBATIM)
+add_custom_target(sacred_ios_icon DEPENDS "${SACRED_IOS_ICON_SET}/AppIcon.png")
 set(SACRED_IOS_LAUNCHER_FONTS
     "${CMAKE_CURRENT_SOURCE_DIR}/launcher_fonts/NotoSerif-Regular.ttf"
     "${CMAKE_CURRENT_SOURCE_DIR}/launcher_fonts/NotoSerif-Bold.ttf"

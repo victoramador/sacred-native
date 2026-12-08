@@ -277,18 +277,21 @@ NSString* sacred_ios_text(NSString* key) {
 @implementation SacredTouchCanvas {
     NSTimer* timer_;
     UIButton* talk_;
+    UIButton* invitation_;
 }
 - (void)loadMode:(int)mode {
     self.mode = mode;
-    for (SacredMobileButton* old in self.subviews.copy) {
-        if (old == (id)talk_) continue;
+    for (UIView* view in self.subviews.copy) {
+        if (![view isKindOfClass:SacredMobileButton.class]) continue;
+        SacredMobileButton* old = (SacredMobileButton*)view;
         [old resetInput];
         [old removeFromSuperview];
     }
+    NSUInteger index = 0;
     for (NSDictionary* item in layout(mode)) {
         SacredMobileButton* button = [[SacredMobileButton alloc] init];
         button.settings = item;
-        button.tag = self.subviews.count - (talk_ ? 1 : 0);
+        button.tag = index++;
         button.editing = self.editing;
         if (self.editing) {
             [button addTarget:self action:@selector(choose:) forControlEvents:UIControlEventTouchUpInside];
@@ -298,12 +301,14 @@ NSString* sacred_ios_text(NSString* key) {
         [self addSubview:button];
     }
     if (talk_) [self bringSubviewToFront:talk_];
+    if (invitation_) [self bringSubviewToFront:invitation_];
     [self setNeedsLayout];
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    for (SacredMobileButton* button in self.subviews) {
-        if (button == (id)talk_) continue;
+    for (UIView* view in self.subviews) {
+        if (![view isKindOfClass:SacredMobileButton.class]) continue;
+        SacredMobileButton* button = (SacredMobileButton*)view;
         const CGFloat size = std::min([button.settings[@"size"] doubleValue],
                                       std::min(self.bounds.size.width, self.bounds.size.height));
         if (size <= 0) continue;
@@ -315,6 +320,10 @@ NSString* sacred_ios_text(NSString* key) {
         button.center = CGPointMake(x, y);
     }
     if (talk_) talk_.frame = CGRectMake(CGRectGetMidX(self.bounds) - 48, self.safeAreaInsets.top + 6, 96, 42);
+    if (invitation_) {
+        const CGFloat left = CGRectGetMidX(self.bounds) + (talk_ ? 56 : -22);
+        invitation_.frame = CGRectMake(left, self.safeAreaInsets.top + 6, 44, 44);
+    }
 }
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
     UIView* hit = [super hitTest:point withEvent:event];
@@ -355,6 +364,18 @@ NSString* sacred_ios_text(NSString* key) {
         [self addSubview:talk_];
         [self setNeedsLayout];
     }
+    if (sacred_ios_host_requested()) {
+        UIButtonConfiguration* appearance = UIButtonConfiguration.filledButtonConfiguration;
+        appearance.image = [UIImage systemImageNamed:@"person.badge.plus"];
+        appearance.baseForegroundColor = color(0x291d0b);
+        appearance.baseBackgroundColor = gold();
+        invitation_ = [UIButton buttonWithConfiguration:appearance primaryAction:nil];
+        invitation_.accessibilityLabel = sacred_ios_text(@"invite_label");
+        invitation_.hidden = YES;
+        [invitation_ addTarget:self action:@selector(showInvitation) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:invitation_];
+        [self setNeedsLayout];
+    }
     __weak SacredTouchCanvas* weakCanvas = self;
     timer_ = [NSTimer timerWithTimeInterval:.12 repeats:YES block:^(NSTimer* timer) {
         SacredTouchCanvas* canvas = weakCanvas;
@@ -366,16 +387,18 @@ NSString* sacred_ios_text(NSString* key) {
             if (!available) sacred_ios_voice_pressed(false);
             canvas->talk_.hidden = !available;
         }
+        if (canvas->invitation_) canvas->invitation_.hidden = !sacred_ios_host_port();
     }];
     [NSRunLoop.mainRunLoop addTimer:timer_ forMode:NSRunLoopCommonModes];
 }
 - (void)talkPress { sacred_ios_voice_pressed(true); }
 - (void)talkRelease { sacred_ios_voice_pressed(false); }
+- (void)showInvitation { sacred_ios_show_invitation(self.window.rootViewController); }
 - (void)willMoveToSuperview:(UIView*)newSuperview {
     if (!newSuperview) {
         [timer_ invalidate];
-        for (SacredMobileButton* button in self.subviews) {
-            if (button != (id)talk_) [button resetInput];
+        for (UIView* view in self.subviews) {
+            if ([view isKindOfClass:SacredMobileButton.class]) [(SacredMobileButton*)view resetInput];
         }
         if (talk_) sacred_ios_voice_pressed(false);
     }
@@ -1196,11 +1219,7 @@ enum class Detail { None, OnlineGuide, Bindings };
     [defaults addArrangedSubview:result];
     rule(defaults);
     [defaults addArrangedSubview:caption(sacred_ios_text(@"host_difficulty"))];
-    UIButton* unsupported = action(names[0], nil, nil, ButtonStyle::Dropdown);
-    unsupported.enabled = NO;
-    unsupported.accessibilityLabel = sacred_ios_text(@"host_difficulty");
-    [defaults addArrangedSubview:unsupported];
-    [defaults addArrangedSubview:note(sacred_ios_text(@"ios_host_unavailable"))];
+    [defaults addArrangedSubview:note(sacred_ios_text(@"ios_host_instructions"))];
 }
 
 - (void)showOnlineGuide {
