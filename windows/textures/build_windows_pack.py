@@ -13,10 +13,17 @@ import time
 import zlib
 
 import numpy as np
+from PIL import Image, ImageFilter
 
 from texture_pack_build import build
 
 accelerator = None
+INTERFACE_FILTER = '3'
+HUD_ICON_BOXES = (
+    (106, 3, 127, 28, False), (140, 5, 166, 29, False), (176, 7, 196, 29, False), (207, 3, 233, 29, False),
+    (108, 40, 127, 61, True), (140, 39, 165, 62, True), (177, 41, 197, 62, True), (209, 38, 233, 59, True),
+    (189, 234, 213, 254, False), (227, 234, 248, 254, True),
+)
 
 
 def load_accelerator(path):
@@ -58,7 +65,7 @@ def model_texture(name, names):
     return enemy or name in names or any(part in name for part in (b'_ARMS', b'_BODY', b'_ARMOUR', b'_HELMET'))
 
 
-def world_entries(pak, names):
+def pack_entries(pak, names, scope):
     with pak.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
         if len(data) < 0x100 or data[:4] != b'TEX\x03':
             raise ValueError(f'{pak.name} no es un archivo de texturas de Sacred')
@@ -71,15 +78,26 @@ def world_entries(pak, names):
                 continue
             width, height, image_format = struct.unpack_from('<HHB', data, offset + 32)
             name = data[offset:offset + 32].split(b'\0', 1)[0].upper()
+            # The original HUD, inventory, and related menu tiles share these atlases.
+            interface = name.startswith(b'GUI_MAIN_')
+            hud_icons = name == b'GUI_MAIN_01.TGA' and (width, height) == (256, 256)
+            if scope == 'hud-icons' and not hud_icons:
+                continue
+            if interface:
+                if scope != 'world' and image_format in (4, 6) and 16 <= min(width, height) <= max(width, height) <= 512:
+                    yield pak, offset + 0x50, length, width, height, image_format, False, True, hud_icons
+                continue
+            if scope in ('interface', 'hud-icons'):
+                continue
             model = model_texture(name, names)
             maximum = 512 if model else 256
             if (model or name.startswith((b'MIX', b'ISO', b'DOOR'))) and 16 <= min(width, height) <= max(width, height) <= maximum:
                 if image_format in (4, 6):
-                    yield pak, offset + 0x50, length, width, height, image_format, model
+                    yield pak, offset + 0x50, length, width, height, image_format, model, False, False
 
 
 def raw_pixels(entry):
-    pak, offset, length, width, height, image_format, _ = entry
+    pak, offset, length, width, height, image_format, _, _, _ = entry
     with pak.open('rb') as stream:
         stream.seek(offset)
         stored = stream.read(length)
@@ -103,13 +121,46 @@ def texture_key(pixels, width, height, image_format):
     return f'{crc:08x}{adler:08x}'
 
 
+def sharpen_interface(rgb, scale):
+    """Increase edge contrast in the original UI without drawing new features."""
+    image = Image.fromarray(rgb)
+    colors = rgb.astype(np.int16)
+    fine = np.asarray(image.filter(ImageFilter.GaussianBlur(max(0.55, scale * 0.21))))
+    broad = np.asarray(image.filter(ImageFilter.GaussianBlur(max(0.95, scale * 0.48))))
+    detail = 1.05 * (colors - fine) + 0.75 * (colors - broad)
+    # Keep corrections within the colors around each edge to avoid extra light or dark rims.
+    radius = 5 if scale >= 3 else 3
+    low = np.asarray(image.filter(ImageFilter.MinFilter(radius)))
+    high = np.asarray(image.filter(ImageFilter.MaxFilter(radius)))
+    return np.clip(np.rint(colors + np.clip(detail, -42, 42)), low, high).astype(np.uint8)
+
+
+def sharpen_blue_hud_symbols(rgba, scale):
+    """Clarify the cyan marks in both button states while preserving their original outlines."""
+    for left, top, right, bottom, dim in HUD_ICON_BOXES:
+        button = rgba[top * scale:bottom * scale, left * scale:right * scale]
+        colors = button[..., :3].astype(np.float32)
+        cyan = np.maximum(0, np.minimum(colors[..., 1], colors[..., 2]) - colors[..., 0])
+        bright = np.percentile(cyan, 94)
+        if bright < 34:
+            continue
+        edge = np.clip((cyan / bright - 0.18) / 0.71, 0, 1)
+        core = edge * edge * (3 - 2 * edge)
+        # A soft mask based on the original cyan pixels keeps frames and neighboring art intact.
+        gain = (46 if dim else 83) * core * (button[..., 3] > 0)
+        colors[..., 0] += 0.32 * gain
+        colors[..., 1] += gain
+        colors[..., 2] += 0.90 * gain
+        button[..., :3] = np.clip(np.rint(colors), 0, 255).astype(np.uint8)
+
+
 def write_texture(job):
-    entry, output, scale = job
-    width, height, image_format, model = entry[3:]
+    entry, output, scale, refresh_interface = job
+    width, height, image_format, model, interface, hud_icons = entry[3:]
     pixels = raw_pixels(entry)
     key = texture_key(pixels, width, height, image_format)
     target = output / f'{key}.bgraz'
-    if target.is_file():
+    if target.is_file() and not (interface and refresh_interface):
         return key, model
     if image_format == 4:
         words = np.frombuffer(pixels, '<u2').reshape(height, width)
@@ -117,7 +168,13 @@ def write_texture(job):
     else:
         bgra = np.frombuffer(pixels, np.uint8).reshape(height, width, 4)
         rgba = bgra[..., [2, 1, 0, 3]]
-    improved = np.ascontiguousarray(upscale(rgba, width, height, scale)[..., [2, 1, 0, 3]]).tobytes()
+    result = upscale(rgba, width, height, scale)
+    if interface:
+        colors = result[..., :3]
+        result[..., :3] = np.where(result[..., 3:] > 0, sharpen_interface(colors, scale), colors)
+    if hud_icons:
+        sharpen_blue_hud_symbols(result, scale)
+    improved = np.ascontiguousarray(result[..., [2, 1, 0, 3]]).tobytes()
     temporary = output / f'{key}.{os.getpid()}.tmp'
     try:
         temporary.write_bytes(zlib.compress(improved, 2))
@@ -141,16 +198,18 @@ def main():
     parser.add_argument('--game', required=True, type=Path)
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--scale', type=int, choices=(2, 4), default=2)
+    parser.add_argument('--scope', choices=('world', 'interface', 'hud-icons', 'all'), default='world',
+                        help='Choose world textures, interface atlases, the main HUD button atlas, or both packs.')
     parser.add_argument('--jobs', type=int, choices=range(1, 17), default=min(8, os.cpu_count() or 1))
     parser.add_argument('--accelerator', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     paks = [p for p in (args.game / 'PAK').iterdir() if p.name.lower() in ('texture.pak', 'texture03.pak')]
     if not any(p.name.lower() == 'texture.pak' for p in paks):
         parser.error('La carpeta del juego debe contener PAK/texture.pak')
-    names = texture_names(args.game)
-    entries = [entry for pak in sorted(paks) for entry in world_entries(pak, names)]
+    names = set() if args.scope in ('interface', 'hud-icons') else texture_names(args.game)
+    entries = [entry for pak in sorted(paks) for entry in pack_entries(pak, names, args.scope)]
     if not entries:
-        parser.error('La copia del juego no contiene texturas de terreno y objetos compatibles')
+        parser.error('La copia del juego no contiene texturas compatibles para esta selección')
     args.out.mkdir(parents=True, exist_ok=True)
     marker = args.out / 'scale.txt'
     if not marker.exists():
@@ -163,12 +222,15 @@ def main():
             pass
     if marker.read_text(encoding='ascii').strip() != str(args.scale):
         parser.error('Elige otra carpeta para generar texturas con una escala distinta')
-    print(f'Procesando {len(entries)} texturas de terreno y objetos a {args.scale}×', flush=True)
+    interface_marker = args.out / 'interface-filter.txt'
+    refresh_interface = args.scope != 'world' and (not interface_marker.is_file() or
+                         interface_marker.read_text(encoding='ascii').strip() != INTERFACE_FILTER)
+    print(f'Procesando {len(entries)} texturas a {args.scale}×', flush=True)
     keys = set()
     models = set()
     extension = args.accelerator.resolve(strict=True) if args.accelerator else None
     with ProcessPoolExecutor(max_workers=args.jobs, initializer=load_accelerator, initargs=(extension,)) as executor:
-        jobs = ((entry, args.out, args.scale) for entry in entries)
+        jobs = ((entry, args.out, args.scale, refresh_interface) for entry in entries)
         for done, (key, model) in enumerate(executor.map(write_texture, jobs, chunksize=12), 1):
             keys.add(key)
             if model:
@@ -181,6 +243,8 @@ def main():
         temporary = index.with_suffix(f'.{os.getpid()}.tmp')
         temporary.write_text('\n'.join(lines) + '\n', encoding='ascii')
         temporary.replace(index)
+    if refresh_interface:
+        interface_marker.write_text(INTERFACE_FILTER + '\n', encoding='ascii')
     print(f'{len(keys)} texturas listas en {args.out}. {len(models)} son materiales de modelos.', flush=True)
 
 

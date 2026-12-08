@@ -24,7 +24,9 @@ import java.util.regex.Pattern;
 
 final class SaveSync {
     static final int MAX_SAVE = 32 * 1024 * 1024;
-    static final Pattern SLOT = Pattern.compile("^(GAME[0-9]{2}\\.PAK|HERO[0-9]{2}\\.PAX)$");
+    static final Pattern SLOT = Pattern.compile(
+            "^(GAME[0-9]{2}\\.PAK|HERO[0-9]{2}\\.PAX|SAVE[0-9]{2}\\.PAK|GAMEF[0-9]\\.PAK)$",
+            Pattern.CASE_INSENSITIVE);
     static final Pattern HASH = Pattern.compile("^[0-9a-f]{64}$");
     static final Pattern KEY = Pattern.compile("^[1-9][0-9]{0,8}\\.[0-9a-f]{64}$");
 
@@ -97,8 +99,39 @@ final class SaveSync {
         }
     }
 
+    private static String recoveryName(String slot, String hash) {
+        int dot = slot.indexOf('.');
+        String stem = dot > 0 ? slot.substring(0, dot) : slot;
+        return stem + "-" + hash.substring(0, Math.min(16, hash.length())) + ".bak";
+    }
+
     private static File recovery(File account, String slot, String hash) {
-        return new File(new File(account, "recovery"), slot + "." + hash + ".bak");
+        return new File(new File(account, "recovery"), recoveryName(slot, hash));
+    }
+
+    private static boolean preferFile(File candidate, File current) {
+        String candidateDir = candidate.getParentFile().getName().toUpperCase(Locale.ROOT);
+        String currentDir = current.getParentFile().getName().toUpperCase(Locale.ROOT);
+        if (ProfileSave.CANONICAL.equals(candidateDir) && !ProfileSave.CANONICAL.equals(currentDir)) return true;
+        if (!ProfileSave.CANONICAL.equals(candidateDir) && ProfileSave.CANONICAL.equals(currentDir)) return false;
+        return candidate.lastModified() >= current.lastModified();
+    }
+
+    static Map<String, File> localFiles(File profile) throws IOException {
+        Map<String, File> files = new HashMap<>();
+        for (File folder : ProfileSave.syncDirectories(profile)) {
+            File[] entries = folder.listFiles();
+            if (entries == null) continue;
+            for (File file : entries) {
+                if (!file.isFile()) continue;
+                String name = file.getName().toUpperCase(Locale.ROOT);
+                if (!SLOT.matcher(name).matches()) continue;
+                if (Files.isSymbolicLink(file.toPath())) throw new IOException("An ambiguous save file was found.");
+                File existing = files.get(name);
+                if (existing == null || preferFile(file, existing)) files.put(name, file);
+            }
+        }
+        return files;
     }
 
     private static boolean descends(Version version, String anchor, Map<String, Version> history) {
@@ -119,23 +152,16 @@ final class SaveSync {
         return bytes;
     }
 
-    static synchronized Result run(Store store, File saves, File state, boolean sendOnly) throws IOException {
+    static synchronized Result run(Store store, File profile, File state, boolean sendOnly) throws IOException {
         Result result = new Result();
         File account = new File(state, digest(store.account().getBytes(StandardCharsets.UTF_8)));
         Map<String, List<Version>> cloud = new HashMap<>();
         for (Version version : store.list()) {
             cloud.computeIfAbsent(version.slot, slot -> new ArrayList<>()).add(version);
         }
-        Files.createDirectories(saves.toPath());
-        File[] entries = saves.listFiles();
-        if (entries == null) throw new IOException("Could not read the profile save folder.");
-        Map<String, File> files = new HashMap<>();
-        for (File file : entries) {
-            String name = file.getName().toUpperCase(Locale.ROOT);
-            if (!file.isFile() || !SLOT.matcher(name).matches()) continue;
-            if (Files.isSymbolicLink(file.toPath()) || files.put(name, file) != null)
-                throw new IOException("An ambiguous save file was found.");
-        }
+        ProfileSave.prepare(profile);
+        Map<String, File> files = localFiles(profile);
+        File writeFolder = ProfileSave.writeDirectory(profile);
         Set<String> slots = new TreeSet<>(files.keySet());
         slots.addAll(cloud.keySet());
         for (String slot : slots) {
@@ -166,7 +192,7 @@ final class SaveSync {
             } else if (!sendOnly && head != null && (local == null || (localHash.equals(anchorHash) && descends(head, anchor, history)))) {
                 byte[] incoming = checkedDownload(store, head);
                 if (local != null) write(recovery(account, slot, localHash), local);
-                write(path == null ? new File(saves, slot) : path, incoming);
+                write(path == null ? new File(writeFolder, slot) : path, incoming);
                 write(anchorPath, head.key().getBytes(StandardCharsets.US_ASCII));
                 result.received++;
                 continue;

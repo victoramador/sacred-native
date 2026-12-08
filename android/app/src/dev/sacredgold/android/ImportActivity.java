@@ -681,7 +681,7 @@ public final class ImportActivity extends Activity {
     }
 
     static void prepareProfile(Context context, File profile) throws IOException {
-        ensureDirectory(new File(profile, "save"));
+        ProfileSave.prepare(profile);
         File settings = new File(profile, "Settings.cfg");
         if (!settings.isFile()) {
             try (InputStream defaults = context.getAssets().open("Settings.cfg")) {

@@ -1,0 +1,37 @@
+name: save-sync-tests
+
+on:
+  push:
+    paths:
+      - 'android/app/src/dev/sacredgold/android/SaveSync.java'
+      - 'android/app/src/dev/sacredgold/android/ProfileSave.java'
+      - 'windows/launcher/SaveSync.cs'
+      - 'tools/test_save_sync.py'
+      - 'tools/save_sync_check/**'
+      - '.github/workflows/save-sync-tests.yml'
+  pull_request:
+    paths:
+      - 'android/app/src/dev/sacredgold/android/SaveSync.java'
+      - 'android/app/src/dev/sacredgold/android/ProfileSave.java'
+      - 'windows/launcher/SaveSync.cs'
+      - 'tools/test_save_sync.py'
+      - 'tools/save_sync_check/**'
+      - '.github/workflows/save-sync-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux runs the case-sensitive profile/save vs profile/SAVE checks; Windows runs the C# launcher checks.
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Save sync tests
+        run: python tools/test_save_sync.py -v

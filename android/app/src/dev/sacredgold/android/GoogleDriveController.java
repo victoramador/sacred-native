@@ -25,7 +25,7 @@ final class GoogleDriveController {
     private static final String ACCOUNT = "visible-account";
     private final ImportActivity activity;
     private final SharedPreferences preferences;
-    private final File saves, state;
+    private final File profile, state;
     private boolean busy, linking, sendOnly;
     private Runnable after;
     private String status;
@@ -33,7 +33,7 @@ final class GoogleDriveController {
     GoogleDriveController(ImportActivity activity) {
         this.activity = activity;
         preferences = activity.getSharedPreferences("google-drive", Context.MODE_PRIVATE);
-        saves = new File(activity.getFilesDir(), "profile/save");
+        profile = new File(activity.getFilesDir(), "profile");
         state = new File(activity.getFilesDir(), "drive-saves");
     }
 
@@ -118,7 +118,7 @@ final class GoogleDriveController {
                     store.prepare();
                     preferences.edit().putString(ACCOUNT, store.account()).apply();
                 }
-                SaveSync.Result result = SaveSync.run(store, saves, state, outgoing);
+                SaveSync.Result result = SaveSync.run(store, profile, state, outgoing);
                 activity.runOnUiThread(() -> finish(result.conflicts == 0 ? R.string.drive_result : R.string.drive_conflict,
                         result.sent, result.received, result.conflicts));
             } catch (IOException | SecurityException error) {
