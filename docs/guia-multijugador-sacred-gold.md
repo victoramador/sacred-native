@@ -11,7 +11,7 @@
 ### Host on Android
 
 1. Tap **Host a game** in the main menu. Select your original `GameServer.exe` if prompted. Wait for the app to prepare the server, choose the difficulty, and confirm.
-2. Once the server is ready, share the phone's local IPv4 address and port `2006` with players on the same network. For players on a different network, share the phone's Tailscale IPv4 address and the same port. To use voice, choose a mode under **Settings → Sound** before hosting and share the voice code shown in the notice.
+2. Once the server is ready, choose **Share invitation** and select WhatsApp. The message includes the address, port and difficulty. It uses the host's Tailscale address when available and the local address otherwise. To include a voice code, choose a voice mode under **Settings → Sound** before hosting. You can share or copy the invitation again from **Settings → Online** while the server is running.
 3. Enter the game. In Sacred, go to **Multiplayer → Local Network**, choose your character, and select **Private game**. The server stays open until you stop it from **Host a game → Stop server** or from the game's notification.
 
 ### Host on Windows on the same network
@@ -22,7 +22,7 @@ To join a Windows-hosted game by address, check which TCP port the host PC is li
 
 ## Join on the same local network
 
-1. Connect the host and guest to the same local network. The PC can use Ethernet and the phone can use Wi-Fi. If you are joining by address, ask the host for their local IPv4 address and difficulty.
+1. Connect the host and guest to the same local network. The PC can use Ethernet and the phone can use Wi-Fi. Tap the WhatsApp invitation to open the Android launcher. If the card opens in your browser, select **Open in Sacred Native**. On Windows, enable invitation links once in **Online** before using that button. You can also copy the link and choose **Paste invitation** in either launcher.
 2. On **Android**, tap **Join by address**, enter the host's IPv4 address and TCP port, choose the difficulty, and open the game. Leave the voice code blank if you only want to play over LAN.
 3. On **Windows**, open **Online**, fill in the address, port, and difficulty, and click **Join by address**. Keep the launcher open while the game appears in Sacred.
 4. In Sacred, open **Multiplayer → Local Network**, choose a character eligible for the selected difficulty, and select the game. Games reached by address appear as **Private game** or the equivalent in your launcher language.
@@ -30,14 +30,14 @@ To join a Windows-hosted game by address, check which TCP port the host PC is li
 ## Join from another network or over mobile data
 
 1. Install and connect Tailscale on the host and guest devices. They can use the same private Tailscale network, or the owner can share the host device with the guest. Check that the guest can reach the host. [Android setup](https://tailscale.com/docs/install/android) · [Windows setup](https://tailscale.com/docs/install/windows) · [Inviting users and sharing devices](https://tailscale.com/docs/reference/inviting-vs-sharing)
-2. To play on mobile data, turn on mobile data, turn off Wi-Fi, and check that Tailscale stays connected. Copy the **host's Tailscale IPv4 address** from Tailscale or from **Settings → Online** if the Android host displays it. The address stays the same when switching from Wi-Fi to mobile data. If Android voice chat is enabled, **Copy invitation** may include the address, port, and voice code. If the launcher only offers **Copy code**, share the Tailscale IPv4 address separately. [Tailscale IP addresses](https://tailscale.com/docs/concepts/tailscale-ip-addresses)
+2. On mobile data, check that Tailscale stays connected. The host can share the invitation with their Tailscale IPv4 address from **Settings → Online**. Copy the message and choose **Paste invitation** in your launcher, or enter the connection details in the next step. [Tailscale IP addresses](https://tailscale.com/docs/concepts/tailscale-ip-addresses)
 3. Use **Join by address** with the host's Tailscale IPv4 address, port `2006` for an Android-hosted game, and the selected difficulty. In Sacred, join through **Multiplayer → Local Network**. Tailscale lets you connect without forwarding the game port on your router. [Connect to a device](https://tailscale.com/docs/how-to/connect-to-devices) · [Tailscale and firewalls](https://tailscale.com/docs/integrations/firewalls)
 
 ## Enable proximity voice chat
 
 1. The Android host chooses **Push to talk** or **Microphone always on** under **Settings → Sound**, starts the private game, and shares its 32-character voice code. Tailscale access is set up separately.
 2. On the **Android guest device**, enable a voice mode under **Settings → Sound**. Paste the code in **Join by address** and use the host's Tailscale IPv4 address. Grant microphone permission. In push-to-talk mode, hold **Talk** while speaking.
-3. On **Windows**, voice chat requires the verified English Sacred Gold 2.28 executable. Open **Sound → Open proximity voice**. Enter the host's Tailscale IPv4 address and the voice code, choose a mode, and click **Activar voz** (Enable voice). The default game TCP port is `2006`. For a different port, enter it alongside the address as `IPv4:port`. In push-to-talk mode, hold **F10** or your chosen key.
+3. On **Windows**, voice chat requires the verified English Sacred Gold 2.28 executable. Open **Sound → Open proximity voice**. If you pasted an invitation with a voice code in **Online**, the voice window opens with the address and code filled in. You can also enter them manually using `IPv4:port` for any port other than `2006`. Choose a mode and click **Activar voz** (Enable voice). In push-to-talk mode, hold **F10** or your chosen key.
 4. Join the same game and move your characters close together to test the audio. Each player needs to keep the game in the foreground. The Android host needs to stay in the game for voice to work. Voice uses **UDP 24606** inside Tailscale.
 
 ## Troubleshooting

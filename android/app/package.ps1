@@ -14,11 +14,14 @@ param(
     [switch] $PublicTest,
     [string] $FreeType,
     [string] $Gradle,
-    [string] $OnDevicePreparer
+    [string] $OnDevicePreparer,
+    [string] $DriveAndroidConfig
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'tools/release/android-drive-signature.ps1')
+$DriveAndroidConfig = Resolve-SacredAndroidDriveConfig $DriveAndroidConfig
 $tools = Join-Path $Sdk 'build-tools/36.0.0'
 if (-not $Gradle) { $Gradle = Join-Path $root 'build/android-tools/gradle-9.1.0/bin/gradle.bat' }
 $Gradle = (Resolve-Path -LiteralPath $Gradle).Path
@@ -189,7 +192,8 @@ $debuggable = if ($PublicRelease) { 'false' } else { 'true' }
 Invoke-Tool $Gradle @('--no-daemon', '-p', $gradleProject, 'assembleRelease',
     "-PsacredId=$applicationId", "-PsacredCode=$code", "-PsacredVersion=$version",
     "-PsacredTarget=$buildTarget", "-PsacredLegacyNative=$legacyNative", "-PsacredDebug=$debuggable", "-PsacredJava=$(Join-Path $PSScriptRoot 'src')",
-    "-PsacredSdlJava=$((Resolve-Path -LiteralPath $sdlJava).Path)", "-PsacredAssets=$assetRoot")
+    "-PsacredSdlJava=$((Resolve-Path -LiteralPath $sdlJava).Path)", "-PsacredAssets=$assetRoot",
+    "-PsacredDriveConfig=$DriveAndroidConfig")
 $unsigned = @(Get-ChildItem -LiteralPath (Join-Path $gradleProject 'build/outputs/apk/release') -File -Filter '*-unsigned.apk')
 if ($unsigned.Count -ne 1) { throw 'Gradle did not produce exactly one unsigned APK.' }
 
@@ -207,7 +211,13 @@ if (-not (Test-Path -LiteralPath $keystore)) {
         '-keypass', 'android', '-alias', 'sacred-debug', '-dname', 'CN=Sacred Gold local debug', '-keyalg', 'RSA',
         '-keysize', '2048', '-validity', '3650')
 }
-Invoke-Tool (Join-Path $tools 'apksigner.bat') @('sign', '--ks', $keystore, '--ks-pass', 'pass:android',
-    '--key-pass', 'pass:android', '--out', $final, $aligned)
-Invoke-Tool (Join-Path $tools 'apksigner.bat') @('verify', '--verbose', $final)
+$signed = "$final.$([Guid]::NewGuid().ToString('N')).apk"
+try {
+    Invoke-Tool (Join-Path $tools 'apksigner.bat') @('sign', '--ks', $keystore, '--ks-pass', 'pass:android',
+        '--key-pass', 'pass:android', '--v4-signing-enabled', 'false', '--out', $signed, $aligned)
+    Assert-SacredAndroidDriveSignature $tools $signed
+    Move-Item -LiteralPath $signed -Destination $final -Force
+} finally {
+    if (Test-Path -LiteralPath $signed) { Remove-Item -LiteralPath $signed }
+}
 Invoke-Tool (Join-Path $tools 'aapt2.exe') @('dump', 'badging', $final)

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="in_game_settings">In-game settings</string>
+    <string name="in_game_original_menu">Open Sacred menu</string>
+    <string name="in_game_input_hint">Button changes apply when you return to the game.</string>
+    <string name="in_game_display_next_launch">Resolution and aspect changes apply the next time Sacred starts.</string>
     <string name="app_name">Sacred Gold</string>
     <string name="play">Play</string>
     <string name="multiplayer">Multiplayer</string>
@@ -20,6 +24,14 @@
     <string name="stop_server">Stop server</string>
     <string name="copy_code">Copy code</string>
     <string name="copy_invite">Copy invitation</string>
+    <string name="share_invite">Share invitation</string>
+    <string name="paste_invite">Paste invitation</string>
+    <string name="invite_no_address">Connect to Wi-Fi or Tailscale to share this game.</string>
+    <string name="invite_local">Join from the same Wi-Fi or local network.</string>
+    <string name="invite_tailscale">Connect to the host’s shared Tailscale network first.</string>
+    <string name="invite_recipient">In Sacred Native, open Join by address and choose Paste invitation. Then open the private game in Multiplayer → Local Network.</string>
+    <string name="invite_invalid">Copy one complete Sacred Native invitation and try again.</string>
+    <string name="invite_game_required">Prepare Sacred Gold in the launcher before joining an invitation.</string>
     <string name="port_summary">Port %1$d</string>
     <string name="friend_address">Address for your friends · %1$s</string>
     <string name="game_hosted">Game open</string>
@@ -278,4 +290,22 @@
     <string name="underworld_heroes_import">Import heroes</string>
     <string name="underworld_heroes_imported">Heroes imported (%1$d). Occupied slots were kept.</string>
     <string name="underworld_heroes_error">Could not import heroes. Choose valid HEROxx.PAX files.</string>
+    <string name="touch_layout_game">Gameplay layout</string>
+    <string name="touch_layout_inventory">Inventory layout</string>
+    <string name="touch_layout_menus">Menu layout</string>
+    <string name="touch_layout_select">Choose touch layout</string>
+    <string name="pad_combine">Combine two actions</string>
+    <string name="pad_first_action">First action</string>
+    <string name="touch_add_combination">Add two-action button</string>
+    <string name="touch_second_action">Second action</string>
+    <string name="touch_single_action">Single action</string>
+    <string name="touch_reset_layout">Restore the defaults for this layout?</string>
+    <string name="touch_target_attack">Targeted normal attack</string>
+    <string name="drive_resolve">Resolve save conflicts</string>
+    <string name="drive_resolve_slot">Choose which version to use for %1$s</string>
+    <string name="drive_version_device">This device\'s save</string>
+    <string name="drive_version_remote">Drive version %1$d · %2$s</string>
+    <string name="drive_resolve_confirm">This version will become the active save on the connected devices. The other versions will remain in Drive and in the protected backups.</string>
+    <string name="drive_resolved">Save version selected. %3$d conflicting slots remain.</string>
+    <string name="drive_conflict_changed">The save changed while you were choosing a version. Sync again to see the current versions.</string>
 </resources>

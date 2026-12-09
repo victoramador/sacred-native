@@ -278,4 +278,22 @@
     <string name="underworld_heroes_import">Importer des héros</string>
     <string name="underworld_heroes_imported">Héros importés (%1$d). Les emplacements occupés ont été conservés.</string>
     <string name="underworld_heroes_error">Impossible d’importer les héros. Choisissez des fichiers HEROxx.PAX valides.</string>
+    <string name="touch_layout_game">Disposition en jeu</string>
+    <string name="touch_layout_inventory">Disposition de l’inventaire</string>
+    <string name="touch_layout_menus">Disposition des menus</string>
+    <string name="touch_layout_select">Choisir une disposition tactile</string>
+    <string name="pad_combine">Combiner deux actions</string>
+    <string name="pad_first_action">Première action</string>
+    <string name="touch_add_combination">Ajouter une combinaison</string>
+    <string name="touch_second_action">Seconde action</string>
+    <string name="touch_single_action">Une seule action</string>
+    <string name="touch_reset_layout">Rétablir les commandes de cette disposition ?</string>
+    <string name="touch_target_attack">Attaque normale ciblée</string>
+    <string name="drive_resolve">Résoudre les conflits de sauvegarde</string>
+    <string name="drive_resolve_slot">Choisissez la version à utiliser pour %1$s</string>
+    <string name="drive_version_device">Sauvegarde de cet appareil</string>
+    <string name="drive_version_remote">Version %1$d de Drive · %2$s</string>
+    <string name="drive_resolve_confirm">Cette version sera la sauvegarde active sur les appareils connectés. Les autres versions resteront dans Drive et dans les copies protégées.</string>
+    <string name="drive_resolved">Version choisie. Il reste %3$d emplacements en conflit.</string>
+    <string name="drive_conflict_changed">La sauvegarde a changé pendant votre choix. Synchronisez à nouveau pour voir les versions actuelles.</string>
 </resources>

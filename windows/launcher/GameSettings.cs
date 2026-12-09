@@ -18,6 +18,8 @@ namespace SacredWindows
     {
         private const string KnownClientSha256 = "DB9B86A44C8C1CC8C5ED9E3F427121AB8B4ED62760861E58995F10AF9D971E74";
         private const string DisplaySection = "Display";
+        private const string OriginalLanguage = "NATIVE_ORIGINAL_LANGUAGE";
+        private static readonly string[] TextLanguages = { "US", "FR", "DE", "IT", "SP" };
 
         private static readonly Option[] StockOptions = {
             new Option("music", "MUSICVOLUME", 64, 125),
@@ -56,6 +58,7 @@ namespace SacredWindows
         public bool HasWorldTexturePack { get; private set; }
         public bool HasWorldTexturePack4x { get; private set; }
         public bool CanSelectWorldTextureScale { get; private set; }
+        public bool CanSelectGameLanguage { get; private set; }
 
         public GameSettings(string folder)
         {
@@ -79,6 +82,7 @@ namespace SacredWindows
                         "SacredBild", StringComparison.OrdinalIgnoreCase);
                     if (HasSacredBild)
                     {
+                        CanSelectGameLanguage = ContainsMarker(directDraw, "Language: text from");
                         HasDualStick = ContainsMarker(directDraw, "SacredBild_DualStick_V1");
                         HasFpsOverlay = ContainsMarker(directDraw, "SacredBild_ShowFps_V1");
                         HasButtonRemap = HasDualStick && ContainsMarker(directDraw, "SacredBild_ButtonRemap_V1");
@@ -158,6 +162,11 @@ namespace SacredWindows
         {
             Dictionary<string, string> options = new Dictionary<string, string>(StringComparer.Ordinal);
             ConfigText stock = ConfigText.Load(Folder, "Settings.cfg");
+            string language = stock.Value(null, "LANGUAGE", ':');
+            string original = stock.Value(null, OriginalLanguage, ':');
+            if (CanSelectGameLanguage)
+                options["game_language"] = original != null && language != original &&
+                    HasGameText(language) ? language : "original";
             ReadOptions(options, stock, null, ':', StockOptions);
             options["fullscreen"] = ReadNumber(stock.Value(null, "FULLSCREEN", ':'), 0, 1);
             if (HasSacredBild)
@@ -213,6 +222,23 @@ namespace SacredWindows
             ConfigText display = HasSacredBild ? ConfigText.Load(Folder, "SacredBild.ini") : null;
             SetOptions(options, stock, null, ':', StockOptions);
             string value;
+            if (options.TryGetValue("game_language", out value))
+            {
+                if (!CanSelectGameLanguage || (value != "original" &&
+                    (Array.IndexOf(TextLanguages, value) < 0 || !HasGameText(value))))
+                    throw new ArgumentException("Game language files are unavailable.", "game_language");
+                string original = stock.Value(null, OriginalLanguage, ':') ??
+                    stock.Value(null, "LANGUAGE", ':') ?? "DE";
+                stock.Set(null, OriginalLanguage, ':', original);
+                stock.Set(null, "LANGUAGE", ':', value == "original" ? original : value);
+            }
+            else if (CanSelectGameLanguage)
+            {
+                string original = stock.Value(null, OriginalLanguage, ':');
+                string language = stock.Value(null, "LANGUAGE", ':');
+                if (original != null && original != language && !HasGameText(language))
+                    stock.Set(null, "LANGUAGE", ':', original);
+            }
             if (options.TryGetValue("fullscreen", out value))
             {
                 string mode = RequireNumber("fullscreen", value, HasSacredBild ? 2 : 1);
@@ -301,6 +327,38 @@ namespace SacredWindows
                 }
                 throw;
             }
+        }
+
+        public bool HasGameText(string code)
+        {
+            if (!CanSelectGameLanguage || Array.IndexOf(TextLanguages, code) < 0) return false;
+            try
+            {
+                using (var stream = File.OpenRead(Path.Combine(Folder, "scripts", code, "global.res")))
+                using (var input = new BinaryReader(stream))
+                {
+                    if (stream.Length < 20 || stream.Length > 64 * 1024 * 1024) return false;
+                    uint count = input.ReadUInt32(), previous = 0;
+                    if (count == 0 || count > (stream.Length - 4) / 16) return false;
+                    for (uint i = 0; i < count; i++)
+                    {
+                        uint id = input.ReadUInt32(), offset = input.ReadUInt32();
+                        input.ReadUInt32();
+                        uint size = input.ReadUInt32();
+                        if ((i != 0 && id <= previous) || 4L + offset + size > stream.Length) return false;
+                        previous = id;
+                    }
+                    return true;
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        public string OriginalLanguageCode()
+        {
+            ConfigText stock = ConfigText.Load(Folder, "Settings.cfg");
+            return stock.Value(null, OriginalLanguage, ':') ?? stock.Value(null, "LANGUAGE", ':') ?? "DE";
         }
 
         public Process Start()

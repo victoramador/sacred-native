@@ -43,13 +43,14 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <set>
 
 namespace sacred {
 class Control;
 class Memory;
 class WindowHost;
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 enum class AndroidPadAction : uint8_t {
     standard, unassigned, primary, secondary, back, pause, inventory, overview, world_map,
     heal, concentration, antidote, heal_hirelings, collect, stand_still, show_items,
@@ -59,13 +60,16 @@ enum class AndroidPadAction : uint8_t {
 
 class AndroidPadBindings {
 public:
-    // One launcher argument value (BUTTON:ACTION). A later value for the same button wins.
+    // BUTTON:ACTION or BUTTON:combine-N, where N is a packed mobile control combination.
     bool set(std::string_view binding);
     AndroidPadAction action(uint32_t button) const;
+    int combination(uint32_t button) const;
+    bool uses_control(int action) const;
     uint32_t directions(uint32_t buttons) const;
 
 private:
     std::array<AndroidPadAction, pad::button_count> actions_{};
+    std::array<int, pad::button_count> combinations_{};
 };
 #endif
 
@@ -73,9 +77,10 @@ class GamepadPlay {
 public:
     // `width` x `height`: the game screen (client area) the cursor moves in.
     GamepadPlay(WindowHost& host, std::function<void(const std::string&)> log, bool trace, int width, int height);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     // Called at startup, before the game can present a frame.
     void set_android_bindings(const AndroidPadBindings& bindings) { android_bindings_ = bindings; }
+    void update_android_bindings(Control& control, const AndroidPadBindings& bindings);
     void set_android_reference_layout(bool enabled) { reference_layout_ = enabled; }
 #endif
     // At every present of the primary surface, on the guest thread that presents.
@@ -117,7 +122,7 @@ private:
 
     Context context(Memory& memory, const UiView& view);
     int action_for(uint32_t bit, bool layer, const UiView& view) const;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     int action_for_android_binding(AndroidPadAction binding, const UiView& view) const;
 #endif
     void navigate(Memory& memory, const GamepadState& pad, const UiView& view, uint64_t now, float dt);
@@ -126,15 +131,18 @@ private:
     void switch_window(const UiView& view, int step);
     void snap_to_cell(const UiView& view, float& x, float& y) const;
     void leave(Control& control);
+    void update_buttons(Control& control, uint32_t buttons);
     void press(Control& control, uint32_t bit, int action);
     void release(Control& control, uint32_t bit);
     void sync_cursor();
+    void key(int action, bool down);
     void pointer_button(int button, bool down);
+    void after_pointer_settles(std::function<void()> press);
     void move_cursor(float x, float y, float speed, float dt, float deadzone);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     void move_android_cursor(const GamepadState& pad, float dt);
-    bool update_android_ability(Control& control, uint64_t now, bool world_ui);
-    bool find_ability_target(Control& control, Aim& aim, bool& attacking);
+    bool update_android_target_click(Control& control, uint64_t now, bool world_ui);
+    bool find_android_target(Control& control, Aim& aim, bool& attacking);
 #endif
     bool reference_layout_ = true;
     void scroll(float y, float dt);
@@ -171,16 +179,18 @@ private:
     bool cursor_mode_ = false, overview_ = false;
     std::array<unsigned, 2> mouse_holds_{};
     bool typing_ = false;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     AndroidPadBindings android_bindings_;
+    std::set<int> held_combinations_;
     std::array<bool, 2> pointer_buttons_{};
-    struct AbilityClick {
+    struct TargetClick {
         uint32_t target = 0;
         int x = 0, y = 0, previous_x = 0, previous_y = 0;
         bool attacking = false;
+        int button = 0;
         uint64_t release_ns = 0;
     };
-    AbilityClick ability_click_;
+    TargetClick target_click_;
 #endif
 
     // The cursor the sticks move (client pixels) and the position last handed to the host.
@@ -208,7 +218,7 @@ private:
     bool walking_ = false;
     uint64_t order_ns_ = 0;
     int32_t walker_x_ = 0, walker_y_ = 0;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     uint64_t walk_command_ns_ = 0;
     float walk_direction_x_ = 0, walk_direction_y_ = 1;
     int32_t walk_goal_x_ = 0, walk_goal_y_ = 0;

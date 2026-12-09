@@ -1,6 +1,6 @@
 #include "gamepad_ui.h"
 #include "../process/memory.h"
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 #include "../ddraw/android_hud.h"
 #endif
 #include <algorithm>
@@ -205,7 +205,7 @@ UiPoint GamepadUi::client(float x, float y) const {
 }
 
 UiPoint GamepadUi::window_client(const Memory& memory, uint32_t window, float x, float y) const {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     android_ui_window_point(memory, window, x, y);
 #else
     (void)memory;

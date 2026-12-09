@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#14110f">
+  <title>Invitación a una partida de Sacred Native</title>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sacred Native">
+  <meta property="og:title" content="Invitación a una partida de Sacred Native">
+  <meta property="og:description" content="Abre la invitación para unirte a la partida de tu amigo.">
+  <meta property="og:image" content="https://victoramador.github.io/sacred-native-invite/crest.png">
+  <meta property="og:image:alt" content="Emblema de Sacred Native">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #eee1cb; background: #14110f }
+    * { box-sizing: border-box }
+    body { min-height: 100dvh; margin: 0; display: grid; place-items: center; padding: 1.25rem;
+      background: radial-gradient(ellipse at 50% 25%, #38271e, #14110f 62%); }
+    main { width: min(100%, 28rem); overflow: hidden; text-align: center; background: #201b17;
+      border: 1px solid #80613d; border-radius: 1.15rem; box-shadow: 0 1rem 4rem #0008; }
+    header { padding: 1.9rem 1.5rem 1.1rem; background: linear-gradient(160deg, #342720, #211913); }
+    header img { width: 5.2rem; height: 5.2rem; object-fit: contain; }
+    h1 { margin: .55rem 0 0; color: #f0d7a5; font: 600 clamp(2rem, 8vw, 2.6rem)/1.05 Georgia, serif; }
+    header p { margin: .65rem 0 0; color: #cbb698; font-size: .95rem; }
+    section { padding: 1.25rem 1.5rem 1.55rem; }
+    section p { color: #cbbea9; margin: .65rem 0; }
+    #details { color: #f1dab0; font-weight: 650; }
+    a, button { display: block; width: 100%; padding: .8rem 1rem; margin-top: .75rem; border-radius: .55rem;
+      border: 1px solid #80613d; font: 650 1rem system-ui, sans-serif; text-decoration: none; }
+    #open { background: #e4ba74; color: #21160d; border-color: #e4ba74; }
+    button { background: transparent; color: #f0d7a5; cursor: pointer; }
+    a:focus-visible, button:focus-visible { outline: 2px solid #fff4d6; outline-offset: 3px; }
+    [hidden] { display: none !important }
+  </style>
+  <script src="invite.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="crest.png" alt="" width="84" height="84">
+      <h1>Sacred Native</h1>
+      <p>Invitación a una partida</p>
+    </header>
+    <section aria-label="Invitación">
+      <p id="status" role="status">Abre un enlace de invitación completo para cargar la partida.</p>
+      <p id="details" hidden></p>
+      <a id="open" hidden>Abrir en Sacred Native</a>
+      <button id="copy" type="button" hidden>Copiar invitación</button>
+    </section>
+  </main>
+</body>
+</html>

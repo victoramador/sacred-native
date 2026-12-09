@@ -9,6 +9,7 @@
 
 namespace sacred {
 class Control;
+class Memory;
 struct Result;
 
 // Android's ordinary left click still goes through the stock UI and world. Only a native attack on a
@@ -19,6 +20,7 @@ public:
                        bool auto_defense = false);
     void bind(Control& control);
     void present(Control& control);
+    void interrupt_defense_input(Control& control);
 
 private:
     using Order = std::array<uint32_t, 0x44 / 4>;
@@ -61,8 +63,10 @@ private:
     void cancel(const char* reason);
     void note(const std::string& message);
     void note_defense(const std::string& message);
-    void cancel_defense(const char* reason);
-    void player_input(const char* reason);
+    void cancel_defense(Control& control, const char* reason);
+    void player_input(Control& control, const char* reason);
+    void hold_defense_mouse(Memory& memory);
+    void release_defense_mouse(Memory& memory);
     void sync_defenders(Control& control, uint32_t engine);
     void observe_attacks(Control& control, uint32_t engine);
     void defend(Control& control, uint32_t engine);
@@ -79,6 +83,7 @@ private:
     unsigned right_settle_frames_ = 0;
     Defenders defenders_{};
     DefenseTarget defense_{};
+    uint32_t defense_mouse_ = 0, previous_mouse_target_ = 0;
     uint32_t defense_vtable_ = 0;
     Clock::time_point quiet_after_input_{};
     Clock::time_point next_attack_scan_{};

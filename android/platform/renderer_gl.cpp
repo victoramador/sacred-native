@@ -3,10 +3,20 @@
 #include "letterbox.h"
 #include "../runtime/process/memory.h"
 #include <SDL.h>
-#ifdef __ANDROID__
+#ifdef __IPHONEOS__
+#include <SDL_syswm.h>
+#endif
+#if defined(__ANDROID__)
 #include <GLES3/gl32.h>
 #define glClearDepth glClearDepthf
 #define glDepthRange glDepthRangef
+#define SACRED_GL_ES 1
+#elif defined(SACRED_GLES)
+#include <OpenGLES/ES3/gl.h>
+#include <OpenGLES/ES3/glext.h>
+#define glClearDepth glClearDepthf
+#define glDepthRange glDepthRangef
+#define SACRED_GL_ES 1
 #else
 #define GL_GLEXT_PROTOTYPES
 #include <SDL_opengl.h>
@@ -32,7 +42,83 @@
 #endif
 
 namespace sacred {
-#ifdef __ANDROID__
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+// iOS OpenGL ES 3.0 has no glDrawElementsBaseVertex. Use it when the driver exposes it, otherwise
+// rebase the index buffer for that draw.
+static void ios_draw_elements(GLenum mode, GLsizei count, GLenum type, const void* offset, GLint base,
+                              GLuint& rebased_indices) {
+    if (base == 0 || count == 0) {
+        glDrawElements(mode, count, type, offset);
+        return;
+    }
+
+    using DrawBase = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
+    static const DrawBase draw_base = []() -> DrawBase {
+        // UIKit resolves symbols process-wide, including symbols the current ES context cannot call.
+        if (SDL_GL_ExtensionSupported("GL_OES_draw_elements_base_vertex")) {
+            return reinterpret_cast<DrawBase>(SDL_GL_GetProcAddress("glDrawElementsBaseVertexOES"));
+        }
+
+        if (SDL_GL_ExtensionSupported("GL_EXT_draw_elements_base_vertex")) {
+            return reinterpret_cast<DrawBase>(SDL_GL_GetProcAddress("glDrawElementsBaseVertexEXT"));
+        }
+
+        return nullptr;
+    }();
+
+    if (draw_base) {
+        draw_base(mode, count, type, offset, base);
+        return;
+    }
+
+    GLint element_buffer = 0;
+    glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &element_buffer);
+    const GLintptr byte_offset = reinterpret_cast<GLintptr>(offset);
+    const size_t index_size = type == GL_UNSIGNED_SHORT ? sizeof(uint16_t) : sizeof(uint32_t);
+    std::vector<uint32_t> indices(static_cast<size_t>(count));
+    const void* mapped = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, byte_offset, GLsizeiptr(indices.size() * index_size),
+                                          GL_MAP_READ_BIT);
+    if (!mapped) {
+        throw GuestFault("iOS GLES cannot read the element buffer");
+    }
+
+    if (type == GL_UNSIGNED_SHORT) {
+        std::copy_n(static_cast<const uint16_t*>(mapped), count, indices.begin());
+    } else {
+        std::copy_n(static_cast<const uint32_t*>(mapped), count, indices.begin());
+    }
+
+    if (!glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER)) {
+        throw GuestFault("iOS GLES lost the mapped element buffer");
+    }
+
+    for (uint32_t& index : indices) {
+        index += uint32_t(base);
+    }
+
+    if (!rebased_indices) {
+        glGenBuffers(1, &rebased_indices);
+    }
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rebased_indices);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(uint32_t), indices.data(), GL_STREAM_DRAW);
+    glDrawElements(mode, count, GL_UNSIGNED_INT, nullptr);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, GLuint(element_buffer));
+}
+#endif
+
+static void check_ios_gl([[maybe_unused]] const char* operation) {
+#ifdef __IPHONEOS__
+    static const bool trace = std::getenv("SACRED_IOS_GL_TRACE") != nullptr;
+    if (trace) {
+        const GLenum error = glGetError();
+        if (error != GL_NO_ERROR) {
+            throw GuestFault(std::string("iOS GLES ") + operation + " failed with error " + std::to_string(error));
+        }
+    }
+#endif
+}
+#ifdef SACRED_GL_ES
 constexpr int gl_profile = SDL_GL_CONTEXT_PROFILE_ES;
 #else
 constexpr int gl_profile = SDL_GL_CONTEXT_PROFILE_CORE;
@@ -41,7 +127,14 @@ constexpr int gl_profile = SDL_GL_CONTEXT_PROFILE_CORE;
 void configure_renderer_window() {
     // macOS exposes 3.2 and 4.1 profiles, not a 3.3 profile. Both hosts execute
     // the same GL 3.3 core subset; no optional extensions are used.
-#if defined(__ANDROID__)
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+    constexpr int major = 3, minor = 0;
+    // UIKit defaults to an RGB565 drawable. Match the engine's RGBA8 surfaces when presenting them.
+    if (SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8) || SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8) ||
+        SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8) || SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8)) {
+        throw GuestFault(std::string("cannot configure the iOS GL drawable: ") + SDL_GetError());
+    }
+#elif defined(SACRED_GL_ES)
     constexpr int major = 3, minor = 2;
 #elif defined(__APPLE__)
     constexpr int major = 4, minor = 1;
@@ -139,6 +232,9 @@ class GlRenderer final : public Renderer {
 
     std::map<uint32_t, Surface> surfaces_;
     GLuint program_ = 0, vao_ = 0, vertices_ = 0, indices_ = 0;
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+    GLuint rebased_indices_ = 0;
+#endif
     // The vertices of every DrawItem::mesh share one buffer (the arena) and one vertex array; a mesh is a range of
     // it, drawn with its offset as base vertex. One index buffer of quads serves them all. A range a mesh leaves (it
     // grew, or the mesh was destroyed) is free for the next mesh that fits it; other ranges are taken from the top, and
@@ -252,11 +348,24 @@ class GlRenderer final : public Renderer {
             glGenTextures(1, &bone_texture_);
         }
 
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+        // iOS OpenGL ES 3.0 has no buffer textures. One texel is one bone row.
+        const int texels = int(rows.size() / 4);
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, bone_texture_);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, texels > 0 ? texels : 1, 1, 0, GL_RGBA, GL_FLOAT,
+                     rows.empty() ? nullptr : rows.data());
+#else
         glBindBuffer(GL_TEXTURE_BUFFER, bone_buffer_);
         glBufferData(GL_TEXTURE_BUFFER, rows.size() * sizeof(float), rows.data(), GL_STREAM_DRAW);
         glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_BUFFER, bone_texture_);
         glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, bone_buffer_);
+#endif
         glActiveTexture(GL_TEXTURE0);
         applied_.unit = GL_TEXTURE0;
     }
@@ -349,7 +458,7 @@ class GlRenderer final : public Renderer {
     Surface& surface(uint32_t id) {
         auto found = surfaces_.find(id);
         if (found == surfaces_.end()) {
-            throw GuestFault("unknown native rendering surface");
+            throw GuestFault("unknown native rendering surface " + std::to_string(id));
         }
 
         return found->second;
@@ -434,7 +543,7 @@ class GlRenderer final : public Renderer {
         case 3:
             return GL_CLAMP_TO_EDGE;
         case 4:
-#ifdef __ANDROID__
+#ifdef SACRED_GL_ES
             return GL_CLAMP_TO_EDGE;
 #else
             return GL_CLAMP_TO_BORDER;
@@ -446,7 +555,25 @@ class GlRenderer final : public Renderer {
 
     static GLuint compile(GLenum type, const char* source) {
         GLuint shader = glCreateShader(type);
-#ifdef __ANDROID__
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+        std::string ios_source(source);
+        const size_t version_end = ios_source.find('\n');
+        ios_source.erase(0, version_end == std::string::npos ? 0 : version_end + 1);
+        const std::string buffer_fetch = "texelFetch(boneRows,";
+        const std::string texture_fetch = "texelFetch(boneRows,ivec2(";
+        for (size_t at = 0; (at = ios_source.find(buffer_fetch, at)) != std::string::npos; at += texture_fetch.size()) {
+            ios_source.replace(at, buffer_fetch.size(), texture_fetch);
+            const size_t close = ios_source.find(')', at);
+            ios_source.insert(close, ",0),0");
+        }
+        const std::string sampler_buffer = "samplerBuffer";
+        for (size_t at = 0; (at = ios_source.find(sampler_buffer, at)) != std::string::npos; at += 10) {
+            ios_source.replace(at, sampler_buffer.size(), "sampler2D");
+        }
+        ios_source.insert(0, "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n");
+        const char* ios_pointer = ios_source.c_str();
+        glShaderSource(shader, 1, &ios_pointer, nullptr);
+#elif defined(SACRED_GL_ES)
         constexpr char shader_header[] = "#version 320 es\nprecision highp float;\nprecision highp int;\n"
                                          "precision highp samplerBuffer;\n";
         const char* shader_parts[] = {shader_header, std::strchr(source, '\n') + 1};
@@ -520,7 +647,10 @@ public:
             const char* label;
             int major, minor, flags;
         };
-#if defined(__ANDROID__)
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+        const Attempt attempts[] = {{"es-3.0", 3, 0, 0}};
+        constexpr int minimum_minor = 0;
+#elif defined(SACRED_GL_ES)
         const Attempt attempts[] = {{"es-3.2", 3, 2, 0}};
         constexpr int minimum_minor = 2;
 #elif defined(__APPLE__)
@@ -603,6 +733,9 @@ public:
         glDeleteSamplers(1, &resample_sampler_);
         glDeleteBuffers(1, &vertices_);
         glDeleteBuffers(1, &indices_);
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+        glDeleteBuffers(1, &rebased_indices_);
+#endif
         glDeleteVertexArrays(1, &vao_);
         if (arena_vao_) {
             glDeleteVertexArrays(1, &arena_vao_);
@@ -625,12 +758,13 @@ public:
 
     void erase(uint32_t argb) override {
         current();
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        const auto drawable = drawable_buffers();
+        glBindFramebuffer(GL_FRAMEBUFFER, drawable.framebuffer);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(float((argb >> 16) & 255) / 255, float((argb >> 8) & 255) / 255, float(argb & 255) / 255,
                      float(argb >> 24) / 255);
         glClear(GL_COLOR_BUFFER_BIT);
-        SDL_GL_SwapWindow(window_);
+        swap_window(drawable);
         forget();
     }
 
@@ -808,13 +942,19 @@ public:
     }
 
     void destroy_surface(uint32_t id) override {
+        // A guest surface can be queued for creation and then released after creation failed.
+        auto found = surfaces_.find(id);
+        if (found == surfaces_.end()) {
+            return;
+        }
+
         current();
         forget();
-        auto& value = surface(id);
+        auto& value = found->second;
         glDeleteTextures(1, &value.texture);
         glDeleteFramebuffers(1, &value.framebuffer);
         glDeleteRenderbuffers(1, &value.depth);
-        surfaces_.erase(id);
+        surfaces_.erase(found);
     }
 
     void attach_depth(uint32_t target, uint32_t depth) override {
@@ -835,6 +975,7 @@ public:
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
             throw GuestFault("incomplete native depth attachment");
         }
+        check_ios_gl("depth attachment");
     }
 
     void upload(uint32_t id, const std::vector<uint8_t>& rgba, uint32_t x, uint32_t y, uint32_t width,
@@ -859,6 +1000,7 @@ public:
             glBindTexture(GL_TEXTURE_2D, value.texture);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
             glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+            check_ios_gl("surface upload");
             return;
         }
 
@@ -1004,7 +1146,6 @@ public:
         if (all) {
             glDisable(GL_SCISSOR_TEST);
             glFrontFace(GL_CCW);
-            glUseProgram(program_);
             integer("texture0", 0);
             integer("texture1", 1);
             integer("groundLight", 2);
@@ -1084,7 +1225,7 @@ public:
                 glCullFace(rs[22] == 2 ? GL_FRONT : GL_BACK);
             }
 
-#ifndef __ANDROID__
+#ifndef SACRED_GL_ES
             glPolygonMode(GL_FRONT_AND_BACK, rs[8] == 1 ? GL_POINT : rs[8] == 2 ? GL_LINE : GL_FILL);
 #endif
             integer("lighting", rs[137]);
@@ -1234,7 +1375,7 @@ public:
                                             : (ts[17] == 1 ? GL_NEAREST : GL_LINEAR));
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap_s);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap_t);
-#ifndef __ANDROID__
+#ifndef SACRED_GL_ES
             const GLfloat border[] = {float((ts[15] >> 16) & 255) / 255, float((ts[15] >> 8) & 255) / 255,
                                       float(ts[15] & 255) / 255, float(ts[15] >> 24) / 255};
             glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
@@ -1377,7 +1518,12 @@ public:
         }
 
         current();
+        check_ios_gl("before draw batch");
         shaders();
+        if (!applied_.valid) {
+            // Present can leave the resampling program active. Set the scene program before touching its uniforms.
+            glUseProgram(program_);
+        }
         glBindVertexArray(vao_);
         glBindBuffer(GL_ARRAY_BUFFER, vertices_);
         glBufferData(GL_ARRAY_BUFFER, batch.vertices.size() * sizeof(RenderVertex), batch.vertices.data(),
@@ -1400,6 +1546,7 @@ public:
         if (!batch.skin_rows.empty()) {
             bone_rows_upload(batch.skin_rows);
         }
+        check_ios_gl("draw batch setup");
 
         try {
             for (const auto& item : batch.items) {
@@ -1451,6 +1598,7 @@ public:
                         state = &batch.states[item.state];
                         fit_ = fitted;
                         apply(item, *state, target);
+                        check_ios_gl("ground mesh state");
                     }
 
                     previous = &item;
@@ -1489,10 +1637,15 @@ public:
                         glBindVertexArray(bound_vao);
                     }
 
-#ifdef __ANDROID__
+#ifdef SACRED_GL_ES
                     for (size_t i = 0; i < range_count; ++i) {
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+                        ios_draw_elements(GL_TRIANGLES, multi_counts_[i], GL_UNSIGNED_INT, multi_offsets_[i],
+                                          multi_bases_[i], rebased_indices_);
+#else
                         glDrawElementsBaseVertex(GL_TRIANGLES, multi_counts_[i], GL_UNSIGNED_INT, multi_offsets_[i],
                                                  multi_bases_[i]);
+#endif
                     }
 #else
                     if (range_count == 1) {
@@ -1504,6 +1657,7 @@ public:
                     }
 #endif
 
+                    check_ios_gl("ground mesh draw");
                     continue;
                 }
 
@@ -1587,16 +1741,23 @@ public:
                     state = &batch.states[item.state];
                     fit_ = fitted;
                     apply(item, *state, target);
+                    check_ios_gl("scene draw state");
                 }
 
                 previous = &item;
                 if (!item.index_count) {
                     glDrawArrays(modes[item.primitive - 1], item.first_vertex, item.vertex_count);
                 } else {
-                    glDrawElementsBaseVertex(
-                        modes[item.primitive - 1], item.index_count, GL_UNSIGNED_SHORT,
-                        reinterpret_cast<const void*>(uintptr_t(item.first_index) * sizeof(uint16_t)), base_vertex);
+                    const auto* offset = reinterpret_cast<const void*>(uintptr_t(item.first_index) * sizeof(uint16_t));
+#if defined(SACRED_GLES) && !defined(__ANDROID__)
+                    ios_draw_elements(modes[item.primitive - 1], item.index_count, GL_UNSIGNED_SHORT, offset,
+                                      base_vertex, rebased_indices_);
+#else
+                    glDrawElementsBaseVertex(modes[item.primitive - 1], item.index_count, GL_UNSIGNED_SHORT, offset,
+                                             base_vertex);
+#endif
                 }
+                check_ios_gl(item.index_count ? "indexed scene draw" : "array scene draw");
             }
         } catch (...) {
             glBindVertexArray(vao_);
@@ -1621,6 +1782,7 @@ public:
                  uint32_t frame_height, int32_t inset_x, int32_t inset_y, uint32_t inset_width, uint32_t inset_height,
                  const PresentBackdrop* backdrop) override {
         current();
+        check_ios_gl("before presentation");
         auto& value = surface(id);
         if (!value.framebuffer) {
             throw GuestFault("invalid presentation surface");
@@ -1640,8 +1802,9 @@ public:
         log_drawable(width, height);
 #endif
         forget();
+        const auto drawable = drawable_buffers();
         glBindFramebuffer(GL_READ_FRAMEBUFFER, value.framebuffer);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawable.framebuffer);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
@@ -1696,10 +1859,11 @@ public:
                               height - box.y - box.height, GL_COLOR_BUFFER_BIT,
                               box.scaled || k != 1 ? GL_LINEAR : GL_NEAREST);
         }
+        check_ios_gl("presentation copy");
 
         const int64_t k = value.scale;
         for (const auto& [path, storage] : captures_) {
-            save_capture(path);
+            save_capture(path, drawable.framebuffer);
             // Render scale: the presented rectangle at its storage resolution too ("<path>-x<k>.bmp"), since the
             // drawable shows it resampled to the window.
             if (k != 1 && storage) {
@@ -1714,7 +1878,7 @@ public:
                  height);
         gpu_time_frame();
         const auto swap_start = std::chrono::steady_clock::now();
-        SDL_GL_SwapWindow(window_);
+        swap_window(drawable);
         perf_log(std::chrono::steady_clock::now() - swap_start);
     }
 
@@ -1972,7 +2136,7 @@ private:
     // SACRED_GPU_TIME=1: GPU time from one present to the next (GL_TIME_ELAPSED, read a few frames late so the
     // query never stalls), as a stderr line per 300 presents.
     void gpu_time_frame() {
-#ifndef __ANDROID__
+#ifndef SACRED_GL_ES
         if (gpu_time_ < 0) {
             const char* on = std::getenv("SACRED_GPU_TIME");
             gpu_time_ = on && *on == '1';
@@ -2015,7 +2179,7 @@ private:
 #endif
     }
 
-#ifndef __ANDROID__
+#ifndef SACRED_GL_ES
     int gpu_time_ = -1;
     std::array<GLuint, 6> gpu_queries_{};
     bool gpu_query_open_ = false;
@@ -2048,7 +2212,37 @@ private:
         std::fprintf(stderr, "FRAME_CAPTURE path=%s source=scaled_surface_storage\n", path.c_str());
     }
 
-    void save_capture(const std::string& path) {
+    struct DrawableBuffers {
+        GLuint framebuffer;
+        GLuint color;
+    };
+
+    DrawableBuffers drawable_buffers() const {
+#ifdef __IPHONEOS__
+        // UIKit owns both buffers and can replace their storage when the view changes size.
+        SDL_SysWMinfo info{};
+        SDL_VERSION(&info.version);
+        if (!SDL_GetWindowWMInfo(window_, &info) || info.subsystem != SDL_SYSWM_UIKIT ||
+            !info.info.uikit.framebuffer || !info.info.uikit.colorbuffer) {
+            throw GuestFault("missing UIKit drawable buffers");
+        }
+        return {info.info.uikit.framebuffer, info.info.uikit.colorbuffer};
+#else
+        return {0, 0};
+#endif
+    }
+
+    void swap_window([[maybe_unused]] DrawableBuffers drawable) const {
+#ifdef __IPHONEOS__
+        // SDL presents whichever renderbuffer is bound. DirectDraw can leave an offscreen depth buffer bound.
+        glBindFramebuffer(GL_FRAMEBUFFER, drawable.framebuffer);
+        glBindRenderbuffer(GL_RENDERBUFFER, drawable.color);
+#endif
+        SDL_GL_SwapWindow(window_);
+        check_ios_gl("UIKit surface swap");
+    }
+
+    void save_capture(const std::string& path, GLuint framebuffer) {
         current();
         int width = 0, height = 0;
         SDL_GL_GetDrawableSize(window_, &width, &height);
@@ -2057,11 +2251,11 @@ private:
         }
 
         std::vector<uint8_t> pixels(size_t(width) * height * 4), top(pixels.size());
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         GLint previous = 0;
         glGetIntegerv(GL_READ_BUFFER, &previous);
-#ifdef __ANDROID__
-        glReadBuffer(GL_BACK);
+#ifdef SACRED_GL_ES
+        glReadBuffer(framebuffer ? GL_COLOR_ATTACHMENT0 : GL_BACK);
 #else
         GLboolean double_buffer = GL_FALSE;
         glGetBooleanv(GL_DOUBLEBUFFER, &double_buffer);

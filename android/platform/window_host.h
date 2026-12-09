@@ -4,6 +4,9 @@
 #include "renderer.h"
 #include "virtual_cursor.h"
 #include "wheel_notches.h"
+#ifdef __ANDROID__
+#include "android_inventory_touch.h"
+#endif
 #include <atomic>
 #include <bitset>
 #include <condition_variable>
@@ -23,6 +26,7 @@ struct SDL_Cursor;
 struct SDL_Window;
 union SDL_Event;
 namespace sacred {
+enum class AndroidControlPhase;
 std::string default_profile_path();
 // Thrown to the guest side once the host loop has exited: every pending and future host command fails with this,
 // and the guest unwinds into a clean shutdown instead of blocking on a loop that no longer runs.
@@ -59,6 +63,7 @@ struct HostEvent {
     // Mouse buttons (bit 1 left, 2 right, 4 middle) held when the event happened; for FocusLost the buttons that were
     // held at the moment the host reset its button state.
     uint32_t buttons = 0;
+    uint32_t mouse_modifiers = 0; // Win32 MK_SHIFT and MK_CONTROL when the event occurred.
 };
 struct HostInputState {
     uint32_t window = 0, buttons = 0;
@@ -169,8 +174,14 @@ public:
     // A key pressed now and released `hold_ms` later by the host loop, whatever the guest does meanwhile: the movie
     // player waits for Esc to come up again without presenting a frame (Sacred.exe 0x6a147c).
     void pad_key_tap(int key, int hold_ms);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
+    void pad_control(int action, AndroidControlPhase phase);
     void set_android_cursor_only(bool enabled) { android_cursor_only_ = enabled; }
+#ifdef __ANDROID__
+    void set_android_inventory_frame(uint64_t frame, bool open) {
+        android_inventory_frame_.store((frame << 1) | uint64_t(open), std::memory_order_relaxed);
+    }
+#endif
 #endif
     std::string start_audio();
     void stop_audio();
@@ -239,24 +250,29 @@ private:
     // SDL thread: a controller event (added, removed, axis, button); updates gamepad_.
     void gamepad_event(const SDL_Event& input);
     // Hands a controller's stand-in event to the guest queue.
-    void deliver_pad(HostEvent event);
+    void deliver_pad(HostEvent event, bool on_sdl_thread = false);
     bool gamepad_enabled_ = false; // SDL thread
     int32_t gamepad_active_ = -1;  // SDL thread: instance id of the controller that last gave input
     GamepadState gamepad_;         // guarded by mutex_
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     bool android_gamepad_background_ = false; // SDL thread
     bool android_gamepad_focused_ = true;     // SDL thread
     bool android_gamepad_reset_ = false;      // guarded by mutex_
     uint32_t android_gamepad_pressed_ = 0;    // guarded by mutex_, short button taps since the last frame
     struct AndroidTouchPress {
-        int fingers;
+        int fingers, pad_buttons;
         std::chrono::steady_clock::time_point minimum;
     };
-    void android_control(int action, int phase);
+    void android_control(int action, int phase, bool gamepad = false);
+    void android_control_part(int action, int phase, bool gamepad, std::chrono::steady_clock::time_point now);
     void android_control_edge(int action, bool down);
     void cancel_android_controls();
     std::map<int, AndroidTouchPress> android_control_presses_; // SDL thread
     std::atomic_bool android_cursor_only_{false};
+#ifdef __ANDROID__
+    std::atomic<uint64_t> android_inventory_frame_{0};
+    AndroidInventoryTouch android_inventory_touch_; // SDL thread
+#endif
     std::chrono::steady_clock::time_point android_touch_minimum_{};
     bool android_touch_release_pending_ = false;
 #endif

@@ -10,6 +10,7 @@
 #include <fstream>
 #include <optional>
 #include <sstream>
+#include <string_view>
 
 namespace sacred {
 namespace {
@@ -322,13 +323,14 @@ std::string read_setting(const std::string& settings_path, const std::string& ke
     return value;
 }
 
-std::vector<ForcedSetting> force_required_settings(std::string& text) {
-    static const char* const keys[] = {"GFX32", "COMPAT_VIDEO"};
+std::vector<ForcedSetting> force_required_settings(std::string& text, bool mobile_windowed) {
+    std::vector<std::pair<std::string_view, std::string_view>> values = {{"GFX32", "1"}, {"COMPAT_VIDEO", "1"}};
+    if (mobile_windowed) values.emplace_back("FULLSCREEN", "0");
     const std::string ending = text.find("\r\n") != std::string::npos ? "\r\n"
                                : text.find('\n') != std::string::npos ? "\n"
                                                                       : "\r\n";
     std::vector<ForcedSetting> changed;
-    for (const char* key : keys) {
+    for (const auto& [key, required] : values) {
         bool found = false;
         std::string out;
         for (size_t begin = 0; begin < text.size();) {
@@ -349,13 +351,13 @@ std::vector<ForcedSetting> force_required_settings(std::string& text) {
             }
 
             const std::string value = trim(line.substr(colon + 1, body - colon - 1));
-            if (value == "1") {
+            if (value == required) {
                 out += line;
                 continue;
             }
 
-            changed.push_back({key, value});
-            out += std::string(key) + " : 1" + line.substr(body);
+            changed.push_back({std::string(key), value});
+            out += std::string(key) + " : " + std::string(required) + line.substr(body);
         }
 
         if (!found) {
@@ -363,8 +365,8 @@ std::vector<ForcedSetting> force_required_settings(std::string& text) {
                 out += ending;
             }
 
-            out += std::string(key) + " : 1" + ending;
-            changed.push_back({key, "missing"});
+            out += std::string(key) + " : " + std::string(required) + ending;
+            changed.push_back({std::string(key), "missing"});
         }
 
         text = std::move(out);
@@ -373,7 +375,8 @@ std::vector<ForcedSetting> force_required_settings(std::string& text) {
     return changed;
 }
 
-bool force_required_settings_file(const std::string& settings_path, std::vector<ForcedSetting>& changed) {
+bool force_required_settings_file(const std::string& settings_path, std::vector<ForcedSetting>& changed,
+                                  bool mobile_windowed) {
     changed.clear();
     std::string text;
     {
@@ -387,7 +390,7 @@ bool force_required_settings_file(const std::string& settings_path, std::vector<
         text = read.str();
     }
 
-    changed = force_required_settings(text);
+    changed = force_required_settings(text, mobile_windowed);
     if (changed.empty()) {
         return true;
     }

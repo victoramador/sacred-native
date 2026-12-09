@@ -73,12 +73,13 @@ std::string read_setting(const std::string& settings_path, const std::string& ke
 struct ForcedSetting {
     std::string key, was; // was: the previous value, "missing" when the file had no such line
 };
-// Sets every line of those keys to "KEY : 1" and appends the missing ones with the file's own line ending (CR LF when
-// it has none); every other line stays as it was. Returns what changed (empty: the text is untouched).
-std::vector<ForcedSetting> force_required_settings(std::string& text);
+// Appends missing keys using the file's own line ending and fixes existing values. A mobile host owns fullscreen,
+// so the Win32 guest must use its windowed rendering path. Returns what changed.
+std::vector<ForcedSetting> force_required_settings(std::string& text, bool mobile_windowed = false);
 // The same on a file, rewritten (through a temporary file renamed over it) only when something changed. False when
 // the file cannot be read or written.
-bool force_required_settings_file(const std::string& settings_path, std::vector<ForcedSetting>& changed);
+bool force_required_settings_file(const std::string& settings_path, std::vector<ForcedSetting>& changed,
+                                  bool mobile_windowed = false);
 // DISPLAY : n in Settings.cfg: the host display to run on, 1-based; 0 (also when absent, `auto` or invalid) picks
 // the display under the pointer at start-up.
 int parse_display_setting(const std::string& settings_text);

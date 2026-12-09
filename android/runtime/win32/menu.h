@@ -35,8 +35,16 @@ public:
         inset_on_ = on;
         inset_ = view;
     }
+#ifdef SACRED_MOBILE_INPUT
+    void set_defense_input_interrupt(std::function<void(Control&)> interrupt) {
+        defense_input_interrupt_ = std::move(interrupt);
+    }
+#endif
 
 private:
+#ifdef SACRED_MOBILE_INPUT
+    std::function<void(Control&)> defense_input_interrupt_;
+#endif
     bool inset_on_ = false;
     InsetView inset_;
     std::shared_ptr<MenuBackdrops> backdrops_;

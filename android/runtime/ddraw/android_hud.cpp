@@ -1,8 +1,14 @@
 #include "android_hud.h"
 #include "../process/control.h"
 #include "../../platform/renderer.h"
+#ifdef __ANDROID__
 #include <android/log.h>
 #include <jni.h>
+#else
+#define ANDROID_LOG_WARN 5
+#define ANDROID_LOG_INFO 4
+#define __android_log_print(priority, tag, ...) ((void)0)
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -430,6 +436,7 @@ void bind_scaled_windows(Control& control, const UiSizing& size, const Signature
 }
 }
 
+#ifdef __ANDROID__
 extern "C" JNIEXPORT jboolean JNICALL
 Java_dev_sacredgold_android_TouchControls_inventoryOpen(JNIEnv*, jclass) {
     // The guest owns its UI objects. Java only sees an inventory actually drawn in a recent world frame.
@@ -439,9 +446,14 @@ Java_dev_sacredgold_android_TouchControls_inventoryOpen(JNIEnv*, jclass) {
 
 extern "C" JNIEXPORT jint JNICALL
 Java_dev_sacredgold_android_TouchControls_nativeUiMode(JNIEnv*, jclass) {
+    return jint(current_mobile_ui_mode());
+}
+#endif
+
+int current_mobile_ui_mode() {
     const int64_t sample = ui_mode_sample.load(std::memory_order_relaxed);
     const int64_t sampled_at = sample & ~int64_t{3};
-    return sampled_at && monotonic_ns() - sampled_at < ui_sample_freshness ? jint(sample & 3) : 0;
+    return sampled_at && monotonic_ns() - sampled_at < ui_sample_freshness ? int(sample & 3) : 0;
 }
 
 int sample_android_ui_mode(const Memory& memory, bool reference_layout) {

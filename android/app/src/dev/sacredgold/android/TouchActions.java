@@ -10,7 +10,10 @@ final class TouchActions {
     static final int WHEEL_UP = 259, WHEEL_DOWN = 260;
     static final int MOVE_STICK = 261, CURSOR_STICK = 262;
     static final int AUTO_ABILITY = 263;
+    static final int TARGET_ATTACK = 264;
     static final int ESC = 27, ENTER = 13, TAB = 9, SPACE = 32;
+    // Must match android_control_bits in android_input.h.
+    private static final int CONTROL_BITS = 9;
 
     static final class Action {
         final int code;
@@ -37,6 +40,14 @@ final class TouchActions {
                 || code == ESC || code == ENTER || code == TAB
                 || code == 8 || (code >= 33 && code <= 40);
         }
+
+        boolean canCombine() {
+            return code <= MIDDLE_CLICK;
+        }
+
+        boolean isModifier() {
+            return code >= 16 && code <= 18;
+        }
     }
 
     static final List<Action> ALL = actions();
@@ -50,11 +61,22 @@ final class TouchActions {
         return null;
     }
 
+    static boolean compatible(Action first, Action second) {
+        return first != null && second != null && first != second && first.canCombine() && second.canCombine();
+    }
+
+    static int encode(Action first, Action second) {
+        if (second == null) return first.code;
+        if (second.isModifier() && !first.isModifier()) return second.code | first.code << CONTROL_BITS;
+        return first.code | second.code << CONTROL_BITS;
+    }
+
     private static List<Action> actions() {
         List<Action> list = new ArrayList<>();
         add(list, MOVE_STICK, "✥", R.string.touch_move_stick);
         add(list, CURSOR_STICK, "↖", R.string.touch_cursor_stick);
         add(list, AUTO_ABILITY, "✦", R.string.touch_auto_ability);
+        add(list, TARGET_ATTACK, "⚔", R.string.touch_target_attack);
         add(list, LEFT_CLICK, "LMB", R.string.pad_left_click);
         add(list, RIGHT_CLICK, "RMB", R.string.pad_right_click);
         add(list, MIDDLE_CLICK, "MMB", R.string.touch_middle_click);

@@ -1,11 +1,15 @@
 package dev.sacredgold.android;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
@@ -15,6 +19,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLControllerManager;
 
 public final class GameActivity extends SDLActivity {
     private static final int REQUEST_MICROPHONE = 106;
@@ -22,7 +27,11 @@ public final class GameActivity extends SDLActivity {
 
     private static native boolean sendControl(int action, int phase);
     private static native void sendStick(int stick, float x, float y, boolean active);
+    private static native void applyInputSettings(boolean cursorOnly, String bindings);
     private PrivateGame privateGame;
+    private TouchControls controls;
+    private AlertDialog gameSettings;
+    private Dialog controlEditor;
     private ProximityVoice voice;
     private Button talkButton;
     private int talkPointer = -1;
@@ -102,12 +111,112 @@ public final class GameActivity extends SDLActivity {
         ((RelativeLayout) mLayout).setMotionEventSplittingEnabled(true);
         sendStick(0, 0, 0, false);
         sendStick(1, 0, 0, false);
-        TouchControls controls = new TouchControls(this, GameActivity::sendControl, GameActivity::sendStick, null);
+        controls = new TouchControls(this, GameActivity::sendControl, GameActivity::sendStick, null);
         RelativeLayout.LayoutParams placement = new RelativeLayout.LayoutParams(
             RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT);
         mLayout.addView(controls, placement);
+        addGameSettingsButton();
         microphoneRequested = state != null && state.getBoolean(MICROPHONE_REQUESTED);
         startVoice();
+    }
+
+    private String text(int id) { return AppLanguage.text(this, id); }
+
+    private void refreshInputSettings() {
+        applyInputSettings(TouchControls.cursorOnly(this), String.join("\n", PadBindings.bindings(this)));
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        // The focused SDL surface consumes keyboard Back before Activity.onBackPressed can run.
+        // Mouse and controller Back buttons still go through their normal SDL mappings.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK &&
+                !event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+                !SDLControllerManager.isDeviceSDLJoystick(event.getDeviceId())) {
+            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) showGameSettings();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override public void onBackPressed() {
+        showGameSettings();
+    }
+
+    private void addGameSettingsButton() {
+        Button button = new Button(this);
+        button.setText("\u2699");
+        button.setContentDescription(text(R.string.in_game_settings));
+        button.setTextColor(0xfff6f1e7);
+        button.setTextSize(23);
+        button.setPadding(0, 0, 0, 0);
+        button.setFocusable(false);
+        button.setBackground(roundButtonBackground(0xd4212933));
+        button.setVisibility(View.GONE);
+        button.setOnClickListener(view -> showGameSettings());
+        int size = pixels(48);
+        RelativeLayout.LayoutParams placement = new RelativeLayout.LayoutParams(size, size);
+        placement.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        placement.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        placement.topMargin = pixels(8);
+        mLayout.addView(button, placement);
+        controls.setOnLayoutChanged(layout -> button.setVisibility(
+            layout == TouchControls.Layout.MENUS ? View.GONE : View.VISIBLE));
+    }
+
+    private void showGameSettings() {
+        if (isFinishing() || isDestroyed() || controls == null || gameSettings != null || controlEditor != null) return;
+        gameSettings = new AlertDialog.Builder(this).setTitle(text(R.string.in_game_settings))
+            .setItems(new String[] {text(R.string.customize_controls), text(R.string.pad_bindings),
+                                    text(R.string.section_display), text(R.string.in_game_original_menu)}, (dialog, option) -> {
+                if (option == 0) showControlEditor();
+                else if (option == 1) PadBindingDialogs.show(this, this::refreshInputSettings);
+                else if (option == 2) showGameDisplaySettings();
+                else sendControl(TouchActions.ESC, 2);
+            })
+            .setNegativeButton(android.R.string.cancel, null).create();
+        gameSettings.setOnDismissListener(dialog -> gameSettings = null);
+        gameSettings.show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void showControlEditor() {
+        Dialog editor = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        controlEditor = editor;
+        editor.setContentView(new ControlLayoutEditor(this, TouchControls.Layout.GAME).createView(editor::dismiss));
+        editor.setOnDismissListener(dialog -> {
+            controlEditor = null;
+            if (!isFinishing() && !isDestroyed() && controls != null) {
+                controls.reloadLayout();
+                refreshInputSettings();
+            }
+        });
+        editor.getWindow().getDecorView().setSystemUiVisibility(
+            getWindow().getDecorView().getSystemUiVisibility());
+        editor.show();
+    }
+
+    private void showGameDisplaySettings() {
+        new AlertDialog.Builder(this).setTitle(text(R.string.section_display))
+            .setMessage(text(R.string.in_game_display_next_launch))
+            .setPositiveButton(R.string.render_height, (dialog, choice) -> selectGameDisplay(true))
+            .setNeutralButton(R.string.aspect_ratio, (dialog, choice) -> selectGameDisplay(false))
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void selectGameDisplay(boolean height) {
+        int[] values = height ? AppSettings.HEIGHTS : AppSettings.ASPECTS;
+        String[] labels = height ? new String[] {text(R.string.height_default), "900p", "1080p", "1200p",
+            "1440p", "1600p", "1800p", "2160p", text(R.string.height_native)}
+            : new String[] {text(R.string.aspect_auto), "16:9", "16:10", "21:9", "4:3", "32:9"};
+        int current = height ? AppSettings.renderHeight(this) : AppSettings.renderAspect(this);
+        int selected = 0;
+        for (int i = 0; i < values.length; ++i) if (values[i] == current) selected = i;
+        new AlertDialog.Builder(this).setTitle(height ? R.string.render_height : R.string.aspect_ratio)
+            .setSingleChoiceItems(labels, selected, (dialog, index) -> {
+                if (height) AppSettings.setRenderHeight(this, values[index]);
+                else AppSettings.setRenderAspect(this, values[index]);
+                dialog.dismiss();
+            }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void startVoice() {
@@ -141,9 +250,9 @@ public final class GameActivity extends SDLActivity {
         talkButton.setPadding(0, 0, 0, 0);
         talkButton.setSoundEffectsEnabled(false);
         StateListDrawable background = new StateListDrawable();
-        background.addState(new int[] {-android.R.attr.state_enabled}, voiceButtonColor(0x991a1e27));
-        background.addState(new int[] {android.R.attr.state_pressed}, voiceButtonColor(0xff335b43));
-        background.addState(new int[0], voiceButtonColor(0xeb1a1e27));
+        background.addState(new int[] {-android.R.attr.state_enabled}, roundButtonBackground(0x991a1e27));
+        background.addState(new int[] {android.R.attr.state_pressed}, roundButtonBackground(0xff335b43));
+        background.addState(new int[0], roundButtonBackground(0xeb1a1e27));
         talkButton.setBackground(background);
         talkButton.setEnabled(false);
         talkButton.setOnTouchListener(this::onTalkTouch);
@@ -156,7 +265,7 @@ public final class GameActivity extends SDLActivity {
         mLayout.addView(talkButton, button);
     }
 
-    private GradientDrawable voiceButtonColor(int fill) {
+    private GradientDrawable roundButtonBackground(int fill) {
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.OVAL);
         background.setColor(fill);
@@ -249,6 +358,10 @@ public final class GameActivity extends SDLActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (controls != null) {
+            controls.reloadLayout();
+            refreshInputSettings();
+        }
         voiceResumed = true;
         updateVoiceState(hasWindowFocus());
         if (voice != null && !microphoneRequested && !microphoneAllowed()) {
@@ -261,7 +374,10 @@ public final class GameActivity extends SDLActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         updateVoiceState(hasFocus);
         super.onWindowFocusChanged(hasFocus);
-        if (!hasFocus && mLayout != null) sendControl(TouchActions.AUTO_ABILITY, TouchControls.CANCEL);
+        if (!hasFocus && mLayout != null) {
+            sendControl(TouchActions.AUTO_ABILITY, TouchControls.CANCEL);
+            sendControl(TouchActions.TARGET_ATTACK, TouchControls.CANCEL);
+        }
     }
 
     @Override
@@ -301,6 +417,13 @@ public final class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        if (gameSettings != null) {
+            gameSettings.dismiss();
+        }
+        if (controlEditor != null) {
+            controlEditor.setOnDismissListener(null);
+            controlEditor.dismiss();
+        }
         if (voice != null) {
             voice.close();
             voice = null;

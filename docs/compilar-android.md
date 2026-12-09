@@ -47,12 +47,14 @@ $sdlLibrary = Join-Path $sdlBuild 'libs/arm64-v8a/libSDL2.so'
 
 The script builds the runtime, server adapter, and SoftFloat under `build/android-runtime-release`. Use `-BuildDirectory` to choose another folder. Set the version with `-VersionName` and `-VersionCode`. Game modules are generated separately from the release APK.
 
-To install your own build, sign the APK with a local key. Use `-CreateLocalKey` only when creating the key for the first time, and keep the keystore for future updates.
+Before packaging, register the release or QA package and signing SHA-1 in the shared Google Cloud project and record it in `build/drive-config/android-registrations.json`. If you need a release key for the first time, run `sign-android.ps1 -Sdk $sdk -Jdk $jdk -CreateLocalKey` without APK paths. It prints the SHA-1 to register. Keep the keystore for future updates. [Required Drive configuration](guardar-en-google-drive.md#required-configuration-for-every-build)
+
+To install your own build, sign the APK with the registered local key.
 
 ```powershell
 & ./tools/release/sign-android.ps1 -Sdk $sdk -Jdk $jdk `
     -UnsignedApk './build/android-runtime-release/SacredNative-Android-unsigned.apk' `
-    -SignedApk './build/android-runtime-release/SacredNative-Android.apk' -CreateLocalKey
+    -SignedApk './build/android-runtime-release/SacredNative-Android.apk'
 ```
 
 To test changes to `libsacred_softfloat.so`, modify the relevant files in `third_party/bochs`, rebuild the runtime, and sign the APK again. The packaging script collects notices from the build inputs. [Third-party notices](../THIRD_PARTY_NOTICES.md)

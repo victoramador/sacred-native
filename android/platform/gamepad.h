@@ -31,7 +31,7 @@ constexpr float trigger_press = 1.0f / 3.0f;
 
 struct GamepadState {
     bool connected = false;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     bool reset = false;  // Controller changed or the window lost focus since the last frame.
     bool touch_move = false, touch_cursor = false; // The touch stick owns its axis while a finger is down.
 #endif

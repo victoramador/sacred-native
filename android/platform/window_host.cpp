@@ -1,6 +1,6 @@
 #include "qa.h"
 #include "window_host.h"
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 #include "android_input.h"
 #include "../runtime/win32/keyboard_layout.h"
 #endif
@@ -10,6 +10,9 @@
 #include "display_safe_area.h"
 #include "../runtime/process/memory.h"
 #include <SDL.h>
+#ifdef __IPHONEOS__
+void sacred_ios_attach_controls(SDL_Window* window);
+#endif
 #include <algorithm>
 #include <future>
 #include <iostream>
@@ -56,7 +59,10 @@ void WindowHost::video() {
     }
 
     set_app_identity();
-#ifdef __ANDROID__
+#ifdef __IPHONEOS__
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
+#ifdef SACRED_MOBILE_INPUT
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
@@ -268,6 +274,7 @@ void WindowHost::screen_saver(bool enabled) {
 void WindowHost::load_arrow_cursor() {
     submit([&] {
         video();
+#ifndef __IPHONEOS__
         if (!arrow_) {
             arrow_ = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
         }
@@ -275,6 +282,7 @@ void WindowHost::load_arrow_cursor() {
         if (!arrow_) {
             throw GuestFault(std::string("cannot create arrow cursor: ") + SDL_GetError());
         }
+#endif
     });
 }
 
@@ -351,6 +359,12 @@ std::pair<int, int> WindowHost::display_size() {
 
         size = {bounds.w, bounds.h};
     });
+#ifdef __IPHONEOS__
+    // The guest opens in landscape even if UIKit still reports the portrait display during startup.
+    if (size.first < size.second) std::swap(size.first, size.second);
+    size.first = std::max(size.first, 1024);
+    size.second = std::max(size.second, 768);
+#endif
     // A configured game screen larger than the host display still fits the guest desktop; presentation scales it.
     size.first = std::max(size.first, minimum_display_.first.load());
     size.second = std::max(size.second, minimum_display_.second.load());
@@ -368,6 +382,9 @@ std::pair<int, int> WindowHost::fullscreen_size() {
 
         const DisplayInsets insets = display_safe_insets(bounds.x, bounds.y, bounds.w, bounds.h);
         size = {std::max(1, bounds.w - insets.left - insets.right), std::max(1, bounds.h - insets.top - insets.bottom)};
+#ifdef __IPHONEOS__
+        if (size.first < size.second) std::swap(size.first, size.second);
+#endif
         std::fprintf(stderr, "SACRED_DISPLAY_FULLSCREEN number=%d bounds=%dx%d insets=%d,%d,%d,%d size=%dx%d\n",
                      display_ + 1, bounds.w, bounds.h, insets.top, insets.left, insets.bottom, insets.right, size.first,
                      size.second);
@@ -394,8 +411,8 @@ uint32_t WindowHost::create_window(const std::string& title, int x, int y, int w
         select_display();
         configure_renderer_window();
         uint32_t flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | (borderless ? uint32_t(SDL_WINDOW_BORDERLESS) : 0u);
-#ifdef __ANDROID__
-        // Android owns the native surface size. Keep the requested game dimensions in logical_.
+#ifdef SACRED_MOBILE_INPUT
+        // The mobile platform owns the native surface size. Keep the guest size in logical_.
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 #endif
 #ifdef __APPLE__
@@ -445,6 +462,11 @@ void WindowHost::show_window(uint32_t id, bool visible) {
         if (visible) {
             SDL_ShowWindow(found->second);
             SDL_RaiseWindow(found->second);
+#ifdef __IPHONEOS__
+            if (logical_[id].width >= 640 && logical_[id].height >= 480) {
+                sacred_ios_attach_controls(found->second);
+            }
+#endif
             // SACRED_FULLSCREEN=1 starts the first shown window fullscreen (Alt+Enter toggles it later).
             static bool start_fullscreen = [] {
                 const char* v = std::getenv("SACRED_FULLSCREEN");
@@ -495,6 +517,12 @@ void WindowHost::position_window(uint32_t id, int x, int y, int width, int heigh
 
         SDL_ShowWindow(found->second);
         SDL_RaiseWindow(found->second);
+#ifdef __IPHONEOS__
+        // The game can reuse its initial small window for the full-size menu.
+        if (width >= 640 && height >= 480) {
+            sacred_ios_attach_controls(found->second);
+        }
+#endif
         pump_due_ = true;
         std::fprintf(stderr, "SDL_POSITION id=%u x=%d y=%d width=%d height=%d\n", id, x, y, width, height);
     });
@@ -700,8 +728,29 @@ void WindowHost::pump(const SDL_Event* initial) {
         input = *initial;
     }
 
-    while (pending || SDL_PollEvent(&input)) {
+    for (;;) {
+#ifdef SACRED_MOBILE_INPUT
+        bool inventory_touch = false;
+#endif
+#ifdef __ANDROID__
+        const uint64_t inventory_frame = android_inventory_frame_.load(std::memory_order_relaxed);
+#endif
+        if (!pending && !SDL_PollEvent(&input)) {
+#ifdef __ANDROID__
+            inventory_touch = android_inventory_touch_.take(inventory_frame >> 1, input);
+            if (!inventory_touch) break;
+#else
+            break;
+#endif
+        }
         pending = false;
+#ifdef __ANDROID__
+        if (!inventory_touch && !scripted_pointer_ && !android_cursor_only_ &&
+            !android_gamepad_background_ && android_gamepad_focused_ &&
+            android_inventory_touch_.capture(input, (inventory_frame & 1) != 0)) {
+            continue;
+        }
+#endif
         HostEvent event{HostEventKind::Exposed,
                         0,
                         uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -713,16 +762,19 @@ void WindowHost::pump(const SDL_Event* initial) {
                         {}};
         switch (input.type) {
         case SDL_USEREVENT:
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             if (input.user.code == android_control_event) {
                 android_control(int(input.user.windowID / 4), int(input.user.windowID % 4));
             }
 #endif
             continue;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         case SDL_APP_WILLENTERBACKGROUND:
         case SDL_APP_DIDENTERBACKGROUND: {
             android_gamepad_background_ = true;
+#ifdef __ANDROID__
+            if (android_inventory_touch_.reset()) pad_button(SDL_BUTTON_LEFT, false);
+#endif
             cancel_android_controls();
             std::lock_guard<std::mutex> lock(mutex_);
             gamepad_ = {};
@@ -804,8 +856,15 @@ void WindowHost::pump(const SDL_Event* initial) {
                 continue;
             }
 
+#ifdef SACRED_MOBILE_INPUT
 #ifdef __ANDROID__
-            if (input.button.which == SDL_TOUCH_MOUSEID && input.button.button == SDL_BUTTON_LEFT) {
+            if (inventory_touch && input.type == SDL_MOUSEBUTTONDOWN && android_touch_release_pending_) {
+                pad_button(SDL_BUTTON_LEFT, false);
+                android_touch_release_pending_ = false;
+            }
+#endif
+            if (!inventory_touch && input.button.which == SDL_TOUCH_MOUSEID &&
+                input.button.button == SDL_BUTTON_LEFT) {
                 if (android_cursor_only_) continue;
                 const auto now = std::chrono::steady_clock::now();
                 if (input.type == SDL_MOUSEBUTTONDOWN) {
@@ -1045,7 +1104,7 @@ void WindowHost::pump(const SDL_Event* initial) {
             continue; // Backend notifications without a registered guest consumer.
         }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (event.kind == HostEventKind::FocusLost) cancel_android_controls();
 #endif
         std::function<void()> notify;
@@ -1056,7 +1115,7 @@ void WindowHost::pump(const SDL_Event* initial) {
                 if (event.window) {
                     VirtualCursor& cursor = cursors_[event.window];
                     bool live = false;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
                     const bool touch = (input.type == SDL_MOUSEMOTION ? input.motion.which : input.button.which)
                                        == SDL_TOUCH_MOUSEID;
 #else
@@ -1162,14 +1221,17 @@ void WindowHost::pump(const SDL_Event* initial) {
             case HostEventKind::KeyUp:
                 input_.keys.reset(size_t(event.value));
                 break;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             case HostEventKind::FocusGained:
                 android_gamepad_focused_ = true;
                 gamepad_.connected = !android_gamepad_background_ && gamepad_active_ >= 0;
                 break;
 #endif
             case HostEventKind::FocusLost:
+#ifdef SACRED_MOBILE_INPUT
 #ifdef __ANDROID__
+                android_inventory_touch_.reset();
+#endif
                 android_touch_minimum_ = {};
                 android_touch_release_pending_ = false;
                 android_gamepad_focused_ = false;
@@ -1187,6 +1249,7 @@ void WindowHost::pump(const SDL_Event* initial) {
 
             if (event.kind != HostEventKind::FocusLost) {
                 event.buttons = input_.buttons;
+                event.mouse_modifiers = (input_.keys.test(16) ? 4u : 0u) | (input_.keys.test(17) ? 8u : 0u);
             }
 
             if (qa_input_log()) {
@@ -1388,7 +1451,7 @@ void WindowHost::enable_gamepad() {
         }
 
         gamepad_enabled_ = true;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         // Android can already have an InputDevice at activity start, before SDL's hotplug event is pumped.
         const int devices = SDL_NumJoysticks();
         for (int device = 0; device < devices; ++device) {
@@ -1401,7 +1464,7 @@ void WindowHost::enable_gamepad() {
 
 GamepadState WindowHost::gamepad_state() {
     std::lock_guard<std::mutex> lock(mutex_);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     GamepadState observed = gamepad_;
     observed.buttons |= android_gamepad_pressed_;
     observed.reset = android_gamepad_reset_;
@@ -1421,7 +1484,7 @@ void WindowHost::open_gamepad(int device) {
     if (SDL_GameController* controller = SDL_GameControllerOpen(device)) {
         const char* name = SDL_GameControllerName(controller);
         std::fprintf(stderr, "GAMEPAD added \"%s\"\n", name ? name : "?");
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (gamepad_active_ < 0) {
             gamepad_active_ = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller));
             std::lock_guard<std::mutex> lock(mutex_);
@@ -1455,7 +1518,7 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
             gamepad_active_ = -1;
             std::lock_guard<std::mutex> lock(mutex_);
             gamepad_ = {};
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             android_gamepad_reset_ = true;
             android_gamepad_pressed_ = 0;
 #endif
@@ -1468,7 +1531,7 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
         return;
     }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     if (android_gamepad_background_ || !android_gamepad_focused_) {
         return;
     }
@@ -1510,14 +1573,14 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
         {SDL_CONTROLLER_BUTTON_DPAD_LEFT, pad::Left},
         {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, pad::Right},
     };
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     uint32_t pressed = 0;
 #endif
     for (const auto& [button, bit] : buttons) {
         if (SDL_GameControllerGetButton(controller, button)) {
             state.buttons |= bit;
         }
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (input.type == SDL_CONTROLLERBUTTONDOWN && input.cbutton.button == button) {
             pressed = bit;
         }
@@ -1534,20 +1597,21 @@ void WindowHost::gamepad_event(const SDL_Event& input) {
 
     std::lock_guard<std::mutex> lock(mutex_);
     gamepad_ = state;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     android_gamepad_reset_ = android_gamepad_reset_ || switching;
     android_gamepad_pressed_ = (switching ? 0u : android_gamepad_pressed_) | pressed;
 #endif
 }
 
-void WindowHost::deliver_pad(HostEvent event) {
+void WindowHost::deliver_pad(HostEvent event, bool on_sdl_thread) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
         event.window = input_.window;
     }
 
     if (!event.window) {
-        event.window = first_window();
+        // Mobile controls already run on the SDL thread. A submitted window lookup would wait on itself.
+        event.window = on_sdl_thread ? (windows_.empty() ? 0 : windows_.begin()->first) : first_window();
         if (!event.window) {
             return;
         }
@@ -1593,6 +1657,7 @@ void WindowHost::deliver_pad(HostEvent event) {
 
         input_.window = event.window;
         event.buttons = input_.buttons;
+        event.mouse_modifiers = (input_.keys.test(16) ? 4u : 0u) | (input_.keys.test(17) ? 8u : 0u);
         if (event.kind == HostEventKind::MouseMove && !events_.empty() &&
             events_.back().kind == HostEventKind::MouseMove && events_.back().window == event.window) {
             events_.back() = std::move(event);
@@ -1636,10 +1701,29 @@ void WindowHost::pad_wheel(int notches) {
     deliver_pad(std::move(event));
 }
 
-#ifdef __ANDROID__
-void WindowHost::android_control(int action, int phase_value) {
-    const auto phase = AndroidControlPhase(phase_value);
+#ifdef SACRED_MOBILE_INPUT
+void WindowHost::pad_control(int action, AndroidControlPhase phase) {
+    submit([=] { android_control(action, int(phase), true); });
+}
+
+void WindowHost::android_control(int action, int phase_value, bool gamepad) {
     if (android_gamepad_background_ || !android_gamepad_focused_) return;
+    const auto phase = AndroidControlPhase(phase_value);
+    const int first = action & android_control_mask;
+    const int second = action >> android_control_bits;
+    const auto now = std::chrono::steady_clock::now();
+    if (second && (phase == AndroidControlPhase::Release || phase == AndroidControlPhase::Cancel)) {
+        android_control_part(second, phase_value, gamepad, now);
+        android_control_part(first, phase_value, gamepad, now);
+    } else {
+        android_control_part(first, phase_value, gamepad, now);
+        if (second) android_control_part(second, phase_value, gamepad, now);
+    }
+}
+
+void WindowHost::android_control_part(int action, int phase_value, bool gamepad,
+                                      std::chrono::steady_clock::time_point now) {
+    const auto phase = AndroidControlPhase(phase_value);
     if (action == android_wheel_up || action == android_wheel_down) {
         if (phase == AndroidControlPhase::Press || phase == AndroidControlPhase::Tap) {
             pad_wheel(action == android_wheel_up ? 1 : -1);
@@ -1649,34 +1733,42 @@ void WindowHost::android_control(int action, int phase_value) {
 
     auto active = android_control_presses_.find(action);
     if (phase == AndroidControlPhase::Release || phase == AndroidControlPhase::Cancel) {
-        if (active == android_control_presses_.end() || active->second.fingers == 0) return;
-        if (--active->second.fingers == 0 && phase == AndroidControlPhase::Cancel) {
+        if (active == android_control_presses_.end()) return;
+        auto& press = active->second;
+        int& held = gamepad ? press.pad_buttons : press.fingers;
+        if (held == 0) return;
+        --held;
+        if (press.fingers == 0 && press.pad_buttons == 0 &&
+            (phase == AndroidControlPhase::Cancel || press.minimum <= now)) {
             android_control_edge(action, false);
             android_control_presses_.erase(active);
         }
         return;
     }
-    if (active != android_control_presses_.end() && active->second.fingers > 0) {
-        if (phase == AndroidControlPhase::Press) active->second.fingers++;
+    if (active != android_control_presses_.end() && (active->second.fingers || active->second.pad_buttons)) {
+        if (phase == AndroidControlPhase::Press) {
+            (gamepad ? active->second.pad_buttons : active->second.fingers)++;
+        }
         return;
     }
     if (active != android_control_presses_.end()) android_control_edge(action, false);
 
     // Sacred polls input once per frame. Keep a quick tap visible even if both edges came in together.
+    const bool hold = phase == AndroidControlPhase::Press;
     android_control_presses_.insert_or_assign(action, AndroidTouchPress{
-        phase == AndroidControlPhase::Press ? 1 : 0,
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(100)});
+        hold && !gamepad, hold && gamepad, now + std::chrono::milliseconds(100)});
     android_control_edge(action, true);
 }
 
 void WindowHost::android_control_edge(int action, bool down) {
-    switch (action) {
-    case android_left_click: pad_button(SDL_BUTTON_LEFT, down); return;
-    case android_right_click: pad_button(SDL_BUTTON_RIGHT, down); return;
-    case android_middle_click: pad_button(SDL_BUTTON_MIDDLE, down); return;
+    if (action >= android_left_click && action <= android_middle_click) {
+        const int button = action == android_left_click ? SDL_BUTTON_LEFT
+                         : action == android_right_click ? SDL_BUTTON_RIGHT : SDL_BUTTON_MIDDLE;
+        deliver_pad({down ? HostEventKind::MouseDown : HostEventKind::MouseUp, 0, 0, 0, 0, button, {}}, true);
+        return;
     }
 
-    deliver_pad({down ? HostEventKind::KeyDown : HostEventKind::KeyUp, 0, 0, 0, 0, action, {}});
+    deliver_pad({down ? HostEventKind::KeyDown : HostEventKind::KeyUp, 0, 0, 0, 0, action, {}}, true);
     if (!down) return;
     // Like a physical SDL keyboard, send text for printable keys. TranslateMessage handles control characters.
     const auto state = input_state();
@@ -1687,7 +1779,7 @@ void WindowHost::android_control_edge(int action, bool down) {
     keys[0x90] = 1; // The catalog exposes numeric keypad entries explicitly.
     uint16_t character = 0;
     if (us_layout_translate(action, 0, keys, character) && character >= 0x20 && character < 0x7f) {
-        deliver_pad({HostEventKind::Text, 0, 0, 0, 0, 0, std::string(1, char(character))});
+        deliver_pad({HostEventKind::Text, 0, 0, 0, 0, 0, std::string(1, char(character))}, true);
     }
 }
 
@@ -1704,19 +1796,24 @@ void WindowHost::pad_key_tap(int key, int hold_ms) {
 }
 
 void WindowHost::release_taps() {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     const auto now_android = std::chrono::steady_clock::now();
     if (android_touch_release_pending_ && android_touch_minimum_ <= now_android) {
         android_touch_release_pending_ = false;
         pad_button(SDL_BUTTON_LEFT, false);
     }
 
-    for (auto press = android_control_presses_.begin(); press != android_control_presses_.end();) {
-        if (press->second.fingers == 0 && press->second.minimum <= now_android) {
-            android_control_edge(press->first, false);
-            press = android_control_presses_.erase(press);
-        } else {
-            ++press;
+    // Let a short modifier chord release its keys and mouse buttons before releasing its modifiers.
+    for (bool modifiers : {false, true}) {
+        for (auto press = android_control_presses_.begin(); press != android_control_presses_.end();) {
+            const bool is_modifier = press->first >= 16 && press->first <= 18;
+            if (is_modifier == modifiers && press->second.fingers == 0 && press->second.pad_buttons == 0 &&
+                press->second.minimum <= now_android) {
+                android_control_edge(press->first, false);
+                press = android_control_presses_.erase(press);
+            } else {
+                ++press;
+            }
         }
     }
 #endif
@@ -1874,6 +1971,10 @@ void WindowHost::run_loop() {
 
             if (status) {
                 pump(&event);
+#ifdef __ANDROID__
+            } else {
+                pump();
+#endif
             }
         }
     }

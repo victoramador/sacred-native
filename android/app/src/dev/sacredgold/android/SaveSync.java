@@ -11,7 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,21 +27,47 @@ import java.util.regex.Pattern;
 
 final class SaveSync {
     static final int MAX_SAVE = 32 * 1024 * 1024;
-    static final Pattern SLOT = Pattern.compile("^(GAME[0-9]{2}\\.PAK|HERO[0-9]{2}\\.PAX)$");
+    static final Pattern SLOT = Pattern.compile(
+            "^(GAME[0-9]{2}\\.PAK|HERO[0-9]{2}\\.PAX|SAVE[0-9]{2}\\.PAK|GAMEF[0-9]\\.PAK)$",
+            Pattern.CASE_INSENSITIVE);
     static final Pattern HASH = Pattern.compile("^[0-9a-f]{64}$");
     static final Pattern KEY = Pattern.compile("^[1-9][0-9]{0,8}\\.[0-9a-f]{64}$");
+    static final int MAX_ADDITIONAL_PARENTS = 25;
 
     static final class Version {
-        final String slot, hash, parent, id;
+        final String slot, hash, parent, id, modified;
         final long sequence;
+        final List<String> parents;
         Version(String slot, String hash, String parent, long sequence, String id) {
+            this(slot, hash, parent, sequence, id, "", Collections.emptyList());
+        }
+        Version(String slot, String hash, String parent, long sequence, String id, String modified,
+                List<String> additionalParents) {
             this.slot = slot;
             this.hash = hash;
             this.parent = parent;
             this.sequence = sequence;
             this.id = id;
+            this.modified = modified;
+            List<String> all = new ArrayList<>(additionalParents.size() + 1);
+            if (!parent.isEmpty()) all.add(parent);
+            all.addAll(additionalParents);
+            parents = Collections.unmodifiableList(all);
         }
         String key() { return sequence + "." + hash; }
+    }
+
+    static final class Conflict {
+        final String slot, localHash;
+        final List<Version> choices;
+        final Set<String> heads;
+
+        Conflict(String slot, String localHash, List<Version> choices, Set<String> heads) {
+            this.slot = slot;
+            this.localHash = localHash;
+            this.choices = choices;
+            this.heads = heads;
+        }
     }
 
     interface Store {
@@ -50,6 +79,11 @@ final class SaveSync {
 
     static final class Result {
         int sent, received, conflicts;
+        final List<Conflict> choices = new ArrayList<>();
+    }
+
+    static final class ChangedConflict extends IOException {
+        ChangedConflict() { super("The conflicting saves changed before the selection was confirmed."); }
     }
 
     static String digest(byte[] bytes) {
@@ -97,18 +131,77 @@ final class SaveSync {
         }
     }
 
+    private static String recoveryName(String slot, String hash) {
+        int dot = slot.indexOf('.');
+        String stem = dot > 0 ? slot.substring(0, dot) : slot;
+        return stem + "-" + hash.substring(0, Math.min(16, hash.length())) + ".bak";
+    }
+
     private static File recovery(File account, String slot, String hash) {
-        return new File(new File(account, "recovery"), slot + "." + hash + ".bak");
+        return new File(new File(account, "recovery"), recoveryName(slot, hash));
+    }
+
+    private static boolean preferFile(File candidate, File current) {
+        String candidateDir = candidate.getParentFile().getName().toUpperCase(Locale.ROOT);
+        String currentDir = current.getParentFile().getName().toUpperCase(Locale.ROOT);
+        if (ProfileSave.CANONICAL.equals(candidateDir) && !ProfileSave.CANONICAL.equals(currentDir)) return true;
+        if (!ProfileSave.CANONICAL.equals(candidateDir) && ProfileSave.CANONICAL.equals(currentDir)) return false;
+        return candidate.lastModified() >= current.lastModified();
+    }
+
+    static Map<String, File> localFiles(File profile) throws IOException {
+        Map<String, File> files = new HashMap<>();
+        for (File folder : ProfileSave.syncDirectories(profile)) {
+            File[] entries = folder.listFiles();
+            if (entries == null) continue;
+            for (File file : entries) {
+                if (!file.isFile()) continue;
+                String name = file.getName().toUpperCase(Locale.ROOT);
+                if (!SLOT.matcher(name).matches()) continue;
+                if (Files.isSymbolicLink(file.toPath())) throw new IOException("An ambiguous save file was found.");
+                File existing = files.get(name);
+                if (existing == null || preferFile(file, existing)) files.put(name, file);
+            }
+        }
+        return files;
     }
 
     private static boolean descends(Version version, String anchor, Map<String, Version> history) {
-        for (int i = 0; i <= history.size(); i++) {
-            if (version.key().equals(anchor) || version.parent.equals(anchor)) return true;
-            Version prior = history.get(version.parent);
-            if (prior == null || prior.sequence >= version.sequence) return false;
-            version = prior;
+        ArrayDeque<String> pending = new ArrayDeque<>();
+        Set<String> seen = new HashSet<>();
+        pending.add(version.key());
+        while (!pending.isEmpty()) {
+            String key = pending.removeFirst();
+            if (key.equals(anchor)) return true;
+            Version prior = history.get(key);
+            if (prior != null && seen.add(key)) pending.addAll(prior.parents);
         }
         return false;
+    }
+
+    private static Map<String, Version> heads(Map<String, Version> history) {
+        Map<String, Version> result = new HashMap<>(history);
+        for (Version version : history.values()) {
+            for (String parent : version.parents) result.remove(parent);
+        }
+        return result;
+    }
+
+    private static Map<String, Version> distinct(Map<String, Version> heads) {
+        Map<String, Version> result = new HashMap<>();
+        for (Version version : heads.values()) {
+            Version previous = result.get(version.hash);
+            if (previous == null || version.sequence > previous.sequence) result.put(version.hash, version);
+        }
+        return result;
+    }
+
+    static boolean validParent(String key, long sequence) {
+        return KEY.matcher(key).matches() && Long.parseLong(key.substring(0, key.indexOf('.'))) < sequence;
+    }
+
+    private static File accountDirectory(Store store, File state) {
+        return new File(state, digest(store.account().getBytes(StandardCharsets.UTF_8)));
     }
 
     private static byte[] checkedDownload(Store store, Version version) throws IOException {
@@ -119,38 +212,25 @@ final class SaveSync {
         return bytes;
     }
 
-    static synchronized Result run(Store store, File saves, File state, boolean sendOnly) throws IOException {
+    static synchronized Result run(Store store, File profile, File state, boolean sendOnly) throws IOException {
         Result result = new Result();
-        File account = new File(state, digest(store.account().getBytes(StandardCharsets.UTF_8)));
+        File account = accountDirectory(store, state);
         Map<String, List<Version>> cloud = new HashMap<>();
         for (Version version : store.list()) {
             cloud.computeIfAbsent(version.slot, slot -> new ArrayList<>()).add(version);
         }
-        Files.createDirectories(saves.toPath());
-        File[] entries = saves.listFiles();
-        if (entries == null) throw new IOException("Could not read the profile save folder.");
-        Map<String, File> files = new HashMap<>();
-        for (File file : entries) {
-            String name = file.getName().toUpperCase(Locale.ROOT);
-            if (!file.isFile() || !SLOT.matcher(name).matches()) continue;
-            if (Files.isSymbolicLink(file.toPath()) || files.put(name, file) != null)
-                throw new IOException("An ambiguous save file was found.");
-        }
+        ProfileSave.prepare(profile);
+        Map<String, File> files = localFiles(profile);
+        File writeFolder = ProfileSave.writeDirectory(profile);
         Set<String> slots = new TreeSet<>(files.keySet());
         slots.addAll(cloud.keySet());
         for (String slot : slots) {
             Map<String, Version> history = new HashMap<>();
-            Set<String> parents = new HashSet<>();
             for (Version version : cloud.getOrDefault(slot, new ArrayList<>())) {
                 history.putIfAbsent(version.key(), version);
-                parents.add(version.parent);
             }
-            Map<String, Version> distinct = new HashMap<>();
-            for (Version version : history.values()) {
-                if (parents.contains(version.key())) continue;
-                Version duplicate = distinct.get(version.hash);
-                if (duplicate == null || version.sequence > duplicate.sequence) distinct.put(version.hash, version);
-            }
+            Map<String, Version> heads = heads(history);
+            Map<String, Version> distinct = distinct(heads);
             File path = files.get(slot);
             File anchorPath = new File(account, slot + ".txt");
             String anchor = anchorPath.isFile() ? new String(readFile(anchorPath, 128), StandardCharsets.US_ASCII).trim() : "";
@@ -166,7 +246,7 @@ final class SaveSync {
             } else if (!sendOnly && head != null && (local == null || (localHash.equals(anchorHash) && descends(head, anchor, history)))) {
                 byte[] incoming = checkedDownload(store, head);
                 if (local != null) write(recovery(account, slot, localHash), local);
-                write(path == null ? new File(saves, slot) : path, incoming);
+                write(path == null ? new File(writeFolder, slot) : path, incoming);
                 write(anchorPath, head.key().getBytes(StandardCharsets.US_ASCII));
                 result.received++;
                 continue;
@@ -177,10 +257,9 @@ final class SaveSync {
                 store.upload(version, local);
                 write(anchorPath, version.key().getBytes(StandardCharsets.US_ASCII));
                 result.sent++;
-                for (Version previous : new ArrayList<>(distinct.values())) {
-                    if (previous.key().equals(anchor)) distinct.remove(previous.hash);
-                }
-                distinct.put(version.hash, version);
+                history.put(version.key(), version);
+                heads = heads(history);
+                distinct = distinct(heads);
             }
             if (distinct.size() > 1) {
                 result.conflicts++;
@@ -189,9 +268,49 @@ final class SaveSync {
                     File backup = recovery(account, slot, alternative.hash);
                     if (!backup.isFile()) write(backup, checkedDownload(store, alternative));
                 }
+                List<Version> choices = new ArrayList<>(distinct.values());
+                choices.sort(Comparator.comparingLong((Version item) -> item.sequence).reversed()
+                        .thenComparing(item -> item.hash));
+                result.choices.add(new Conflict(slot, localHash, choices, new TreeSet<>(heads.keySet())));
             }
         }
         return result;
+    }
+
+    static synchronized void resolve(Store store, File profile, File state, Conflict conflict, String hash)
+            throws IOException {
+        Map<String, Version> history = new HashMap<>();
+        for (Version version : store.list()) {
+            if (version.slot.equals(conflict.slot)) history.putIfAbsent(version.key(), version);
+        }
+        Map<String, Version> heads = heads(history);
+        Map<String, Version> distinct = distinct(heads);
+        if (!heads.keySet().equals(conflict.heads) || distinct.size() < 2) throw new ChangedConflict();
+
+        ProfileSave.prepare(profile);
+        File localPath = localFiles(profile).get(conflict.slot);
+        byte[] local = localPath == null ? null : readFile(localPath, MAX_SAVE);
+        String localHash = local == null ? "" : digest(local);
+        if (!localHash.equals(conflict.localHash)) throw new ChangedConflict();
+        Version selected = distinct.get(hash);
+        if (selected == null && (local == null || !localHash.equals(hash))) throw new ChangedConflict();
+        byte[] payload = local != null && localHash.equals(hash) ? local : checkedDownload(store, selected);
+
+        Version latest = Collections.max(heads.values(), Comparator.comparingLong((Version item) -> item.sequence)
+                .thenComparing(Version::key));
+        List<String> parents = new ArrayList<>(new TreeSet<>(heads.keySet()));
+        parents.remove(latest.key());
+        if (parents.size() > MAX_ADDITIONAL_PARENTS || latest.sequence >= 999999999) {
+            throw new IOException("Drive version history exceeds the supported merge size.");
+        }
+        File account = accountDirectory(store, state);
+        if (local != null && !localHash.equals(hash)) write(recovery(account, conflict.slot, localHash), local);
+        Version merged = new Version(conflict.slot, hash, latest.key(), latest.sequence + 1, "", "", parents);
+        store.upload(merged, payload);
+        if (localPath == null || !localHash.equals(hash)) {
+            write(localPath == null ? new File(ProfileSave.writeDirectory(profile), conflict.slot) : localPath, payload);
+        }
+        write(new File(account, conflict.slot + ".txt"), merged.key().getBytes(StandardCharsets.US_ASCII));
     }
 
     private SaveSync() {}

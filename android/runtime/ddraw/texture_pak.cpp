@@ -1,5 +1,6 @@
 #include "texture_pak.h"
 #include "texture_pack.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -72,7 +73,7 @@ uint16_t u16(const PakBytes& data, size_t at) {
 
 bool texture_pak_read(const std::string& path,
                       const std::function<void(unsigned, const char*, const PixelImage&, unsigned)>& entry,
-                      TexturePakStats& stats, std::string* error, bool report) {
+                      TexturePakStats& stats, std::string* error, bool report, const TexturePakSelection* selection) {
     const PakBytes data(path);
     if (data.size() < 0x100 || std::memcmp(data.data(), "TEX\3", 4)) {
         if (error) {
@@ -91,7 +92,8 @@ bool texture_pak_read(const std::string& path,
         return false;
     }
 
-    for (uint32_t index = 0; index < count; ++index) {
+    const uint32_t limit = selection ? std::min(count, selection->limit) : count;
+    for (uint32_t index = 0; index < limit; ++index) {
         const uint32_t offset = u32(data, 0x100 + index * 12 + 4), size = u32(data, 0x100 + index * 12 + 8);
         if (!size) {
             continue;
@@ -109,6 +111,9 @@ bool texture_pak_read(const std::string& path,
         char name[33]{};
         std::memcpy(name, data.data() + offset, 32);
         const uint32_t width = u16(data, offset + 32), height = u16(data, offset + 34);
+        if (selection && !selection->matches(name, width, height, size)) {
+            continue;
+        }
         const uint32_t format = u32(data, offset + 36) & 0xff;
         const uint8_t* body = data.data() + offset + 0x50;
         PixelImage image{width, height, 0, PixelFormat::Argb4444, {}};

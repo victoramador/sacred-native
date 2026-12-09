@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(sacred_native_android C CXX)
-if(NOT ANDROID)
+# SACRED_HOST_IOS builds the same runtime as an iOS/simulator app. Android remains the NDK path.
+if(NOT ANDROID AND NOT SACRED_HOST_IOS)
     message(FATAL_ERROR "Configure the Android project with the Android NDK toolchain.")
 endif()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -31,7 +32,12 @@ file(GLOB SOFTFLOAT_SOURCES CONFIGURE_DEPENDS
     third_party/bochs/fpu/*.cc)
 # Shared on purpose: Bochs numerics are LGPL-2.1+, and a separate shared object lets users relink/replace them (LGPL
 # section 6).
-add_library(sacred_softfloat SHARED ${SOFTFLOAT_SOURCES})
+# iOS apps load one signed binary. Android keeps the LGPL shared object so it can be replaced.
+if(SACRED_HOST_IOS)
+    add_library(sacred_softfloat STATIC ${SOFTFLOAT_SOURCES})
+else()
+    add_library(sacred_softfloat SHARED ${SOFTFLOAT_SOURCES})
+endif()
 target_include_directories(sacred_softfloat PUBLIC third_party/bochs
     third_party/bochs/softfloat3e/include)
 target_compile_options(sacred_softfloat PRIVATE -include config.h)
@@ -67,16 +73,21 @@ target_compile_options(sacred_granny PRIVATE -Wall -Wextra -Werror ${SACRED_RUNT
     -fno-fast-math -ffp-contract=off)
 set(SACRED_ANDROID_DEPS "" CACHE PATH "Directory containing the pinned SDL2 and FreeType sources")
 set(SACRED_ANDROID_SDL_LIBRARY "" CACHE FILEPATH "SDL2 shared library compiled with SDL-Android.mk")
-add_library(sacred_android_sdl SHARED IMPORTED)
-set_target_properties(sacred_android_sdl PROPERTIES
-    IMPORTED_LOCATION "${SACRED_ANDROID_SDL_LIBRARY}"
-    INTERFACE_INCLUDE_DIRECTORIES "${SACRED_ANDROID_DEPS}/SDL2-2.32.10/include")
 set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
 add_subdirectory("${SACRED_ANDROID_DEPS}/freetype-2.13.3" android-freetype EXCLUDE_FROM_ALL)
-set(SACRED_VIDEO_LIBRARIES sacred_android_sdl GLESv3)
+if(SACRED_HOST_IOS)
+    # SDL2::SDL2-static is created by ios/CMakeLists.txt before this directory.
+    set(SACRED_VIDEO_LIBRARIES SDL2::SDL2-static)
+else()
+    add_library(sacred_android_sdl SHARED IMPORTED)
+    set_target_properties(sacred_android_sdl PROPERTIES
+        IMPORTED_LOCATION "${SACRED_ANDROID_SDL_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${SACRED_ANDROID_DEPS}/SDL2-2.32.10/include")
+    set(SACRED_VIDEO_LIBRARIES sacred_android_sdl GLESv3)
+endif()
 set(SACRED_FONT_LIBRARY freetype)
 
 add_library(sacred_movie STATIC platform/movie_decoder_none.cpp)
@@ -87,6 +98,12 @@ add_library(sacred_window STATIC platform/window_host.cpp platform/renderer_gl.c
     platform/fvf.cpp platform/app_icon.cpp)
 target_include_directories(sacred_window PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sacred_window PUBLIC ${SACRED_VIDEO_LIBRARIES} PRIVATE ${SACRED_FONT_LIBRARY})
+target_compile_definitions(sacred_window PUBLIC SACRED_MOBILE_INPUT=1)
+if(SACRED_HOST_IOS)
+    target_compile_definitions(sacred_window PUBLIC SACRED_GLES=1)
+    target_compile_options(sacred_window PRIVATE -Wno-deprecated-declarations)
+    target_link_libraries(sacred_window PUBLIC "-framework OpenGLES")
+endif()
 target_sources(sacred_window PRIVATE platform/display_safe_area.cpp)
 target_compile_options(sacred_window PRIVATE -Wall -Wextra -Werror ${SACRED_RUNTIME_OPT} -g1)
 add_library(sacred_startup STATIC platform/system_info.cpp platform/calendar.cpp platform/file_metadata.cpp
@@ -157,9 +174,9 @@ if(SACRED_BUILD_GAME)
         runtime/modules/region_kills.cpp
         runtime/modules/gamepad_play.cpp
         runtime/modules/gamepad_ui.cpp
-        runtime/modules/game_module.cpp)
+        runtime/modules/game_module.cpp platform/android_input.cpp runtime/modules/tap_attack.cpp)
     if(ANDROID)
-        add_library(sacred-native SHARED ${sacred_native_sources} platform/android_input.cpp runtime/modules/tap_attack.cpp)
+        add_library(sacred-native SHARED ${sacred_native_sources})
         set_target_properties(sacred-native PROPERTIES OUTPUT_NAME main)
         target_link_libraries(sacred-native PRIVATE log)
     else()
@@ -182,6 +199,57 @@ if(SACRED_BUILD_GAME)
         target_link_libraries(sacred-native PRIVATE sacred_generated sacred_startup sacred_granny)
     endif()
     target_compile_options(sacred-native PRIVATE -Wall -Wextra -Werror -O1 -g1)
+    if(SACRED_HOST_IOS)
+        set_source_files_properties("${SACRED_IOS_MOBILE_CATALOG}" PROPERTIES
+            GENERATED TRUE MACOSX_PACKAGE_LOCATION Resources)
+        set_source_files_properties(${SACRED_IOS_LAUNCHER_FONTS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+        set_source_files_properties("${SACRED_IOS_EMBLEM}" "${SACRED_IOS_ICON_CATALOG}"
+            PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+        target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}" "${SACRED_IOS_LAUNCHER_THEME}"
+            "${SACRED_IOS_PRIVATE_GAME}" "${SACRED_IOS_GAME_INVITATION}" "${SACRED_IOS_PROFILE_IMPORT}" "${SACRED_IOS_TEXTURE_PACK}"
+            "${SACRED_IOS_PROXIMITY_VOICE}" "${SACRED_IOS_DRIVE_SAVE}" "${SACRED_IOS_DRIVE_AUTH}"
+            "${SACRED_IOS_MOBILE_CATALOG}" ${SACRED_IOS_LAUNCHER_FONTS} "${SACRED_IOS_ICON_CATALOG}" "${SACRED_IOS_EMBLEM}")
+        add_dependencies(sacred-native sacred_mobile_catalog sacred_ios_icon)
+        # A privately built game module resolves these helpers via dyld after the app has launched.
+        target_link_options(sacred-native PRIVATE "LINKER:-export_dynamic")
+        set_target_properties(sacred-native PROPERTIES
+            OBJCXX_STANDARD 17
+            OBJCXX_STANDARD_REQUIRED YES
+            MACOSX_BUNDLE TRUE
+            OUTPUT_NAME "SacredNative"
+            MACOSX_BUNDLE_INFO_PLIST "${SACRED_IOS_PLIST}"
+            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "dev.sacredgold.ios"
+            XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
+            XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
+            XCODE_ATTRIBUTE_DEAD_CODE_STRIPPING "NO"
+            XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
+            XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY ""
+            XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+        target_compile_definitions(sacred-native PRIVATE SACRED_GLES=1)
+        target_include_directories(sacred-native PRIVATE "${SACRED_ANDROID_DEPS}/SDL2-2.32.10/src/video/uikit")
+        if(SACRED_IOS_ENTITLEMENTS)
+            set_target_properties(sacred-native PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${SACRED_IOS_ENTITLEMENTS}")
+        endif()
+        target_compile_options(sacred-native PRIVATE -Wno-deprecated-declarations)
+        target_link_libraries(sacred-native PRIVATE
+            SDL2::SDL2main
+            MINIZIP::minizip
+            z
+            "-framework UIKit"
+            "-framework Foundation"
+            "-framework AuthenticationServices"
+            "-framework Security"
+            "-framework UniformTypeIdentifiers"
+            "-framework QuartzCore"
+            "-framework OpenGLES"
+            "-framework CoreGraphics"
+            "-framework CoreText"
+            "-framework AudioToolbox"
+            "-framework AVFoundation"
+            "-framework GameController"
+            "-framework Metal"
+            "-framework CoreMotion")
+    endif()
 endif()
 
 # Android runs the dedicated server in a separate process with its own guest executable and memory.

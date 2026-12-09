@@ -1,5 +1,7 @@
 package dev.sacredgold.android;
 
+import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.text.InputType;
@@ -14,12 +16,15 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.Space;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.Consumer;
 
@@ -52,7 +57,7 @@ final class LauncherSettings {
         this.menu = menu;
     }
 
-    View screen(Section selected, boolean detail) {
+    ScrollView screen(Section selected, boolean detail) {
         SacredMenu.Page page = menu.new Page();
         if (detail && (selected == Section.CONTROLS || selected == Section.ONLINE)) {
             Button back = menu.action(activity.text(selected.label), null, false, () -> activity.showSettings(selected));
@@ -284,19 +289,12 @@ final class LauncherSettings {
             activity.showSettings(Section.CONTROLS, true);
         }), menu.full(8));
 
-        PadBindings.Action[] actions = PadBindings.Action.values();
-        String[] labels = new String[actions.length];
-        int[] values = new int[actions.length];
-        for (int index = 0; index < actions.length; index++) {
-            labels[index] = actions[index].label(activity);
-            values[index] = index;
-        }
         for (PadBindings.Button button : PadBindings.Button.values()) {
-            select(panel, button.label(activity), labels, values, PadBindings.selected(activity, button).ordinal(), value -> {
-                if (actions[value] != PadBindings.selected(activity, button)) {
-                    PadBindings.set(activity, button, actions[value]);
-                }
-            });
+            panel.addView(menu.label(button.label(activity)), menu.full(9));
+            Button binding = menu.action(PadBindingDialogs.label(activity, button), null, false, null);
+            binding.setOnClickListener(view -> PadBindingDialogs.choose(activity, button,
+                () -> binding.setText(PadBindingDialogs.label(activity, button))));
+            panel.addView(binding, menu.full(0));
         }
     }
 
@@ -326,6 +324,7 @@ final class LauncherSettings {
         note(settings, drive.status());
         if (drive.linked()) {
             driveButton(settings, R.string.drive_sync, drive::sync);
+            if (drive.hasConflicts()) driveButton(settings, R.string.drive_resolve, drive::chooseConflict);
             driveButton(settings, R.string.drive_disconnect, drive::disconnect);
         } else {
             driveButton(settings, R.string.drive_connect, drive::connect);

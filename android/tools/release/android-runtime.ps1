@@ -9,6 +9,7 @@ param(
     [string] $OutputApk,
     [string] $Gradle,
     [string] $OnDevicePreparer,
+    [string] $DriveAndroidConfig,
     [string] $BuildDirectory,
     [string] $VersionName = '0.14',
     [ValidateRange(1, 2147483647)] [int] $VersionCode = 14,
@@ -18,6 +19,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+. (Join-Path $PSScriptRoot 'android-drive-signature.ps1')
+$DriveAndroidConfig = Resolve-SacredAndroidDriveConfig $DriveAndroidConfig
 if (-not $BuildDirectory) { $BuildDirectory = Join-Path $root 'build/android-runtime-release' }
 $work = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BuildDirectory)
 $dependencyRoot = (Resolve-Path -LiteralPath $Dependencies).Path
@@ -41,6 +44,7 @@ if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el motor de Android.' }
 $package = @{
     Sdk = $Sdk; Jdk = $Jdk; Ndk = $Ndk; Sdl = $sdl; SdlLibrary = $SdlLibrary; NativeBuild = $work;
     IncludeServer = $true; OutputApk = $OutputApk; VersionName = $VersionName; VersionCode = $VersionCode;
+    DriveAndroidConfig = $DriveAndroidConfig;
     PublicRelease = -not $TestApk; PublicTest = [bool]$TestApk
 }
 if ($OnDevicePreparer) { $package.OnDevicePreparer = $OnDevicePreparer }

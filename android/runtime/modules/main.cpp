@@ -7,15 +7,18 @@
 #include "town_portal.h"
 #include "region_kills.h"
 #include "gamepad_play.h"
-#ifdef __ANDROID__
+#include "../../platform/android_input.h"
+#ifdef SACRED_MOBILE_INPUT
 #include "game_frame.h"
 #include "tap_attack.h"
-#include <SDL_main.h>
-#include <android/log.h>
+#include "../ddraw/android_hud.h"
 #include <array>
 #include <charconv>
+#endif
+#ifdef __ANDROID__
+#include <SDL_main.h>
+#include <android/log.h>
 #include <jni.h>
-#include "../ddraw/android_hud.h"
 #endif
 #include <cstdlib>
 #include <cstring>
@@ -42,6 +45,17 @@
 #include "../../platform/font_match.h"
 #include "../../platform/host_thread.h"
 #include "../../platform/renderer.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if TARGET_OS_IPHONE
+#include <SDL.h>
+#include <SDL_main.h>
+#if !TARGET_OS_SIMULATOR
+#include <string>
+std::string sacred_ios_embedded_module_path();
+#endif
+#endif
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -51,11 +65,12 @@
 #include <mutex>
 #include <sstream>
 #include <thread>
+#include <vector>
 
 namespace {
 struct WinMainStop {};
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
 constexpr std::string_view android_pad_option = "--android-pad-bind=";
 
 struct AndroidLaunchSettings {
@@ -124,7 +139,7 @@ sacred::ResolutionConfig android_resolution(const AndroidLaunchSettings& setting
     return sacred::display_resolution(columns, rows);
 }
 
-using VoicePosition = std::array<jint, 5>;
+using VoicePosition = std::array<int32_t, 5>;
 
 VoicePosition live_voice_position(sacred::Control& control) {
     // Sacred.exe 2.28. Use the same in-world flags as the gamepad and the object layout used by QA PPOS.
@@ -169,8 +184,8 @@ VoicePosition live_voice_position(sacred::Control& control) {
         (memory.load32(hero + 0x14) & parked_or_freed)) {
         return {};
     }
-    return {jint(slot), jint(memory.load32(hero + 0x1c)), jint(memory.load32(hero + 0x20)),
-            jint(memory.load32(hero + 0x24) & 0xff), jint(memory.load32(hero + 0x18) & 0xffff)};
+    return {int32_t(slot), int32_t(memory.load32(hero + 0x1c)), int32_t(memory.load32(hero + 0x20)),
+            int32_t(memory.load32(hero + 0x24) & 0xff), int32_t(memory.load32(hero + 0x18) & 0xffff)};
 }
 
 class VoicePositionBridge {
@@ -232,6 +247,19 @@ struct ClearVoicePosition {
 };
 #endif
 }
+
+#if TARGET_OS_IPHONE
+void sacred_ios_expect_voice_peer(uint32_t address, uint16_t port) {
+    voice_position_bridge.set_expected_peer(address, port);
+}
+
+std::array<int32_t, 5> sacred_ios_voice_position() { return voice_position_bridge.position(); }
+
+void sacred_ios_stop_voice();
+void sacred_ios_stop_private_game();
+void sacred_ios_host_listener(uint16_t port);
+void sacred_ios_host_listener_closed(uint16_t port);
+#endif
 
 #ifdef __ANDROID__
 extern "C" JNIEXPORT void JNICALL
@@ -298,7 +326,7 @@ static bool env_off(const char* name) {
 int run_guest(int argc, char** argv, sacred::WindowHost* host) {
     std::string assets, profile, evidence, qa_path, audio_wav, game_module;
     bool stop = false, quiet = true;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     AndroidLaunchSettings android;
 #endif
     uint32_t fast_clock = 1;
@@ -316,7 +344,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             quiet = true;
         } else if (option == "--hle-trace") {
             quiet = false;
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         } else if (option == "--android-hd-textures") {
             android.texture_scale = 2;
         } else if (i + 1 < argc && option == "--android-texture-scale") {
@@ -403,6 +431,35 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
     }
 
+#if TARGET_OS_IPHONE
+    if (assets.empty()) {
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+            std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
+            return 2;
+        }
+
+        char* pref = SDL_GetPrefPath("Sacred Native", "Sacred Gold");
+        if (!pref) {
+            std::cerr << "iOS application support directory is unavailable\n";
+            return 2;
+        }
+
+        const std::string root(pref);
+        SDL_free(pref);
+        assets = root + "game";
+        if (profile.empty()) {
+            profile = root + "profile";
+        }
+
+        if (game_module.empty()) {
+#if TARGET_OS_SIMULATOR
+            game_module = root + "game-modules/libsacred_game.dylib";
+#else
+            game_module = sacred_ios_embedded_module_path();
+#endif
+        }
+    }
+#endif
     if (assets.empty() || (!qa_path.empty() && evidence.empty())) {
         std::cerr << "Required: --assets PATH [--profile PATH] [--game-module PATH] [--evidence PATH] [--hle-trace] "
                      "[--stop-at-winmain]\n";
@@ -450,7 +507,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
     }
 #endif
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
     if (host) host->set_android_cursor_only(android.touch_cursor_only);
 #endif
     if (profile.empty()) {
@@ -521,14 +578,14 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 #endif
     };
     try {
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         ClearVoicePosition clear_voice_position;
 #endif
         sacred::Memory memory;
         sacred::Loader loader(memory);
         auto executable = sacred::sacred_modules.front();
         bool reference_layout = true;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || TARGET_OS_IPHONE
         {
             const auto bytes = sacred::read_image(assets + "/Sacred.exe");
             constexpr char scred1_sha256[] = "531212e4a3a649c01899777982a08ee79323e2f627a79e64c58a45acdb386da8";
@@ -747,11 +804,16 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
         sacred::Startup startup(control, loader, environment);
         startup.bind();
-        // Startup has seeded the profile's Settings.cfg (never the installation's): GFX32 and COMPAT_VIDEO are held
-        // at 1 before the game reads the file (see resolution.h).
+        // The mobile SDL host owns fullscreen. Keep the guest on its supported windowed DirectDraw path.
         {
+            constexpr bool mobile_windowed =
+#ifdef SACRED_MOBILE_INPUT
+                true;
+#else
+                false;
+#endif
             std::vector<sacred::ForcedSetting> forced;
-            if (!sacred::force_required_settings_file(profile + "/Settings.cfg", forced)) {
+            if (!sacred::force_required_settings_file(profile + "/Settings.cfg", forced, mobile_windowed)) {
                 event("SETTINGS_FORCE_FAILED path=" + profile + "/Settings.cfg");
             }
 
@@ -768,7 +830,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             host->prefer_display(sacred::read_display_setting(profile + "/Settings.cfg"));
         }
 
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         // Keep at least 768 rows for the original menu canvas. Match the panel aspect for the panoramic world.
         if (!reference_layout) {
             resolution = {};
@@ -784,7 +846,8 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // Starting fullscreen without HD_WIDTH/HD_HEIGHT: the game screen takes the size of the fullscreen window (the
         // display less a camera notch), so the frame fills it 1:1 instead of a letterboxed, scaled 1024x768.
         // SACRED_HD_AUTO=0 keeps the original size.
-        if (!resolution.enabled && host && env_flag("SACRED_FULLSCREEN") && !env_off("SACRED_HD_AUTO")) {
+        if (!reference_layout) resolution = {};
+        if (reference_layout && !resolution.enabled && host && env_flag("SACRED_FULLSCREEN") && !env_off("SACRED_HD_AUTO")) {
             const auto display = host->fullscreen_size();
             resolution = sacred::display_resolution(display.first, display.second);
             if (resolution.enabled) {
@@ -796,12 +859,14 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         // Frame rate limit (Settings.cfg FPS_LIMIT, default 60 as in the original): the game's limiter, the
         // frame-counted timeouts and the vertical-blank clock follow it; see resolution.h.
         sacred::FpsLimit fps_setting = sacred::read_fps_limit(profile + "/Settings.cfg");
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (!reference_layout) {
             fps_setting = {};
         } else if (android.fps_limit) {
             fps_setting = {android.fps_limit, false, {}};
         }
+#elif TARGET_OS_IPHONE
+        if (!reference_layout) fps_setting = {};
 #endif
         for (const std::string& note : fps_setting.notes) {
             event("FPS_LIMIT_IGNORED " + note);
@@ -815,7 +880,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
 
         const unsigned resolution_writes = sacred::apply_resolution(memory, resolution, fps_limit);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (reference_layout) sacred::bind_android_hud(control, resolution.width, resolution.height, android.ui_scale);
 #endif
         if (resolution.enabled) {
@@ -836,7 +901,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
 
         sacred::DirectDraw draw(control, loader, &menu, host);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (std::filesystem::exists(profile + "/performance-log")) {
             draw.enable_performance_log();
         }
@@ -850,7 +915,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "SHOW_FPS");
             bool show_fps = !value.empty() && value != "0";
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
             if (android.show_fps >= 0) {
                 show_fps = android.show_fps == 1;
             }
@@ -910,8 +975,8 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             const std::string value =
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "GAMEPAD");
             const bool physical_controller = !value.empty() && value != "0";
-#ifdef __ANDROID__
-            const bool sticks_enabled = physical_controller || android.touch_sticks;
+#ifdef SACRED_MOBILE_INPUT
+            const bool sticks_enabled = true; // Touch controls can be added after launch.
 #else
             const bool sticks_enabled = reference_layout && physical_controller;
 #endif
@@ -920,7 +985,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
                 gamepad = std::make_unique<sacred::GamepadPlay>(*host, event, value == "trace",
                                                                 resolution.enabled ? resolution.width : 1024,
                                                                 resolution.enabled ? resolution.height : 768);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
                 gamepad->set_android_bindings(android.pad_bindings);
                 gamepad->set_android_reference_layout(reference_layout);
 #endif
@@ -955,7 +1020,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
         // Opt-in HD rendering (off by default): internal render scale and texture replacement / dump.
         sacred::HdOptions hd = sacred::read_hd_options(profile + "/Settings.cfg");
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         if (android.texture_scale >= 0) {
             hd.texture_upscale = unsigned(android.texture_scale);
             event("TEXTURE_UPSCALE_ANDROID scale=" + std::to_string(hd.texture_upscale));
@@ -1091,7 +1156,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         sacred::Miles miles(
             control, loader, host, [&startup](const std::string& name) { return startup.read_path(name); }, event,
             audio_wav);
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         miles.master_volume_percent(static_cast<unsigned>(android.game_volume));
         if (android.game_volume != 100) {
             event("GAME_VOLUME_ANDROID percent=" + std::to_string(android.game_volume));
@@ -1126,14 +1191,23 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
 
         sacred::Winsock winsock(control, loader);
         if (!stop) {
+#if TARGET_OS_IPHONE
+            winsock.on_listen = sacred_ios_host_listener;
+            winsock.on_listener_closed = sacred_ios_host_listener_closed;
+#endif
             winsock.bind();
         }
-#ifdef __ANDROID__
+#ifdef SACRED_MOBILE_INPUT
         std::unique_ptr<sacred::TapAttack> tap_attack;
         if (reference_layout && !stop && (android.tap_attack || android.auto_defense)) {
             tap_attack = std::make_unique<sacred::TapAttack>(event, std::filesystem::exists(profile + "/tap-attack-trace"),
                                                              android.tap_attack, android.auto_defense);
             tap_attack->bind(control);
+            if (android.auto_defense) {
+                menu.set_defense_input_interrupt([attack = tap_attack.get()](sacred::Control& guest) {
+                    attack->interrupt_defense_input(guest);
+                });
+            }
         }
 #endif
 
@@ -1151,8 +1225,12 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             ++presents;
             pacing_thread->store(std::this_thread::get_id());
             bool allow_legacy_movement = true;
+#ifdef SACRED_MOBILE_INPUT
+            const int ui_mode = sacred::sample_android_ui_mode(memory, reference_layout);
+            allow_legacy_movement = ui_mode == 0;
 #ifdef __ANDROID__
-            allow_legacy_movement = sacred::sample_android_ui_mode(memory, reference_layout) == 0;
+            if (host) host->set_android_inventory_frame(presents.load(), ui_mode == 1);
+#endif
             if (reference_layout) {
                 voice_position_bridge.sample(sacred::active_control(), winsock);
             }
@@ -1192,6 +1270,17 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             }
 
             if (gamepad) {
+#ifdef SACRED_MOBILE_INPUT
+                if (auto requested = sacred::take_mobile_input_settings()) {
+                    sacred::AndroidPadBindings bindings;
+                    std::istringstream entries(requested->bindings);
+                    for (std::string line; std::getline(entries, line);) {
+                        if (!bindings.set(line)) event("ANDROID_PAD_BINDING_IGNORED");
+                    }
+                    host->set_android_cursor_only(requested->cursor_only);
+                    gamepad->update_android_bindings(sacred::active_control(), bindings);
+                }
+#endif
                 gamepad->present(sacred::active_control(), allow_legacy_movement);
             }
 
@@ -1430,7 +1519,12 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
     }
 }
 
-int main(int argc, char** argv) {
+#if TARGET_OS_IPHONE
+bool sacred_ios_import(bool after_game);
+std::vector<std::string> sacred_ios_option_arguments();
+#endif
+
+static int run_host(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--stop-at-winmain") {
             return run_guest(argc, argv, nullptr);
@@ -1440,6 +1534,14 @@ int main(int argc, char** argv) {
     sacred::start_profiler();
     sacred::scan_system_fonts_soon();
     sacred::WindowHost host;
+#if TARGET_OS_IPHONE
+    struct StopPrivateSession {
+        ~StopPrivateSession() {
+            sacred_ios_stop_voice();
+            sacred_ios_stop_private_game();
+        }
+    } stop_private_session;
+#endif
     int result = 1;
     sacred::HostThread guest([&] {
         try {
@@ -1477,4 +1579,25 @@ int main(int argc, char** argv) {
 
     guest.join();
     return result;
+}
+
+#if TARGET_OS_IPHONE
+extern "C"
+#endif
+int main(int argc, char** argv) {
+#if TARGET_OS_IPHONE
+    if (argc < 2) {
+        bool after_game = false;
+        while (sacred_ios_import(after_game)) {
+            auto options = sacred_ios_option_arguments();
+            std::vector<char*> arguments{argv[0]};
+            for (auto& option : options) arguments.push_back(option.data());
+            arguments.push_back(nullptr);
+            run_host(static_cast<int>(arguments.size() - 1), arguments.data());
+            after_game = true;
+        }
+        return 0;
+    }
+#endif
+    return run_host(argc, argv);
 }

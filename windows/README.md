@@ -8,7 +8,7 @@ Open PowerShell at the repository root on 64-bit Windows with .NET Framework 4.8
 & ./windows/scripts/package.ps1
 ```
 
-To build with Google Drive support, pass `-DriveDesktopConfig` with the local path to your distribution's desktop OAuth configuration. Players sign in with their own accounts from the launcher. [Google Drive guide](../docs/guardar-en-google-drive.md)
+The build requires the established desktop OAuth client. The command above uses `build/drive-config/oauth-desktop.json` by default. You can also set `SACRED_WINDOWS_DRIVE_DESKTOP_CONFIG` or pass `-DriveDesktopConfig`. Players sign in with their own accounts from the launcher. [Google Drive guide](../docs/guardar-en-google-drive.md)
 
 ## SacredBild
 

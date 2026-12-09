@@ -25,6 +25,7 @@ constexpr uint32_t view_pick_begin = 0x96b24, view_pick_end = 0x96b28, pick_entr
 constexpr uint32_t ui_flags = 0x08, ui_dialog = 0x144, ui_windows = 0x80, ui_game_menu = ui_windows + 4 * 12;
 constexpr uint32_t ui_in_game_with_windows = 0x0c, ui_in_menu_or_movie = 0x11;
 constexpr uint32_t mouse_left_held = 0x100;
+constexpr uint32_t mouse_picked_target = 0x6c;
 
 constexpr uint32_t object_id = 0x0c, object_type = 0x10, object_flags = 0x14, object_x = 0x1c, object_y = 0x20;
 constexpr uint32_t creature_layer = 0x24, creature_state = 0xfc, creature_action = 0x150, creature_mount = 0x1ec;
@@ -40,11 +41,10 @@ constexpr uint32_t after_object_order = 0x00617a1b, after_mount_order = 0x006177
 constexpr uint32_t after_map_use = 0x006179ab;
 constexpr uint32_t order_vtable = 0x0089095c, order_move = 4, order_damage = 5, order_use = 7;
 constexpr size_t order_kind = 0x04 / 4, order_target = 0x18 / 4, order_x = 0x1c / 4, order_y = 0x20 / 4;
-constexpr auto newly_queued_input = std::chrono::milliseconds(80);
 constexpr auto manual_priority = std::chrono::milliseconds(250);
 constexpr auto hit_lifetime = std::chrono::milliseconds(1500);
 constexpr auto attack_scan_interval = std::chrono::milliseconds(50);
-constexpr auto defense_retry_interval = std::chrono::milliseconds(600);
+constexpr auto defense_retry_interval = std::chrono::milliseconds(50);
 const Signature event_call{Convention::Thiscall, ReturnChannel::Eax, {{4}, {4}}, ""};
 
 uint32_t peek(Memory& memory, uint32_t base, uint32_t offset = 0) {
@@ -150,12 +150,12 @@ Result TapAttack::engine_event(Control& control, const std::vector<uint64_t>& ar
     Memory& memory = control.memory;
     const uint32_t engine = uint32_t(args[0]), event = uint32_t(args[1]);
     const uint32_t kind = peek(memory, event);
-    if (auto_defense_ && (kind == mouse_down || kind == key_event)) player_input("manual input");
+    if (auto_defense_ && (kind == mouse_down || kind == key_event)) player_input(control, "manual input");
     if (kind != mouse_down && kind != mouse_up) return control.invoke(engine_receive, event_call, args);
     const uint32_t button = peek(memory, event, 4);
     if (button == right_button) {
         right_held_ = kind == mouse_down;
-        if (auto_defense_) player_input("manual ability input");
+        if (auto_defense_) player_input(control, "manual ability input");
         if (selection_.target) {
             right_settle_frames_ = 2;
             if (right_held_) note("manual ability input");
@@ -209,7 +209,7 @@ Result TapAttack::creature_event(Control& control, const std::vector<uint64_t>& 
     // computation includes misses and absorbs (result zero goes to 0x532731); healing is order 6.
     const uint32_t defender = defenders_.actor();
     if (!auto_defense_ || !defenders_.contains(actor)) return control.invoke(creature_receive, event_call, args);
-    if (kind == order_move && peek(memory, control.cpu.r[R_ESP]) == after_move_order) player_input("manual movement");
+    if (kind == order_move && peek(memory, control.cpu.r[R_ESP]) == after_move_order) player_input(control, "manual movement");
     if (kind != order_damage || selection_.target || defense_.attacker || right_held_ || !idle(memory, defender)) {
         return control.invoke(creature_receive, event_call, args);
     }
@@ -270,7 +270,7 @@ void TapAttack::present(Control& control) {
     const uint32_t engine = peek(memory, engine_cell);
     if (!world(memory, engine)) {
         cancel("left world or opened menu");
-        cancel_defense("left world or opened menu");
+        cancel_defense(control, "left world or opened menu");
         if (auto_defense_) sync_defenders(control, 0);
         return;
     }
@@ -361,7 +361,7 @@ void TapAttack::sync_defenders(Control& control, uint32_t engine) {
     for (const uint32_t object : {current.hero, current.mount}) {
         if (object && peek(memory, object) == creature_vtable) memory.store32(object, defense_vtable_);
     }
-    if (current.actor() != defenders_.actor()) cancel_defense("controlled character changed");
+    if (current.actor() != defenders_.actor()) cancel_defense(control, "controlled character changed");
     defenders_ = current;
 }
 
@@ -414,11 +414,11 @@ void TapAttack::defend(Control& control, uint32_t engine) {
     Memory& memory = control.memory;
     const auto now = Clock::now();
     if (now < quiet_after_input_ || windows_open(memory)) {
-        cancel_defense("manual input or window open");
+        cancel_defense(control, "manual input or window open");
         return;
     }
     if (!defense_.started && now - defense_.at >= hit_lifetime) {
-        cancel_defense("hit expired");
+        cancel_defense(control, "hit expired");
         return;
     }
     const uint32_t attacker = object_by_id(memory, defense_.attacker_id);
@@ -427,18 +427,32 @@ void TapAttack::defend(Control& control, uint32_t engine) {
         defense_.attacker_type != peek(memory, attacker, object_type) ||
         defense_.map != peek(memory, peek(memory, manager_cell)) ||
         ((peek(memory, actor, creature_layer) ^ peek(memory, attacker, creature_layer)) & 0xff)) {
-        cancel_defense("attacker or character unavailable");
+        cancel_defense(control, "attacker or character unavailable");
+        return;
+    }
+    if (right_held_ || (peek(memory, actor, creature_flags) & creature_talking_or_held)) {
+        cancel_defense(control, "ability or dialogue interrupted defense");
         return;
     }
     if (!idle(memory, actor)) {
-        if (defense_.started) defense_.may_repeat = true;
+        if (defense_.started) {
+            defense_.may_repeat = true;
+            hold_defense_mouse(memory);
+        }
         return;
     }
-    if ((!defense_.may_repeat && now < defense_.retry_at) || now - defense_.at < newly_queued_input || right_held_ ||
-        (peek(memory, peek(memory, mouse_cell)) & mouse_left_held) ||
-        (peek(memory, actor, creature_flags) & creature_talking_or_held)) return;
+    if (defense_mouse_ && defense_.may_repeat) {
+        // The guest must get a chance to continue its held attack before another explicit order.
+        defense_.may_repeat = false;
+        defense_.retry_at = now + defense_retry_interval;
+    }
+    if ((defense_.started && !defense_.may_repeat && now < defense_.retry_at) ||
+        (!defense_mouse_ && (peek(memory, peek(memory, mouse_cell)) & mouse_left_held))) {
+        if (defense_mouse_) hold_defense_mouse(memory);
+        return;
+    }
     if (!world(memory, engine) || !(control.invoke(enemy_test, event_call, {actor, attacker}).integer & 0xff)) {
-        cancel_defense("attacker no longer hostile");
+        cancel_defense(control, "attacker no longer hostile");
         return;
     }
 
@@ -457,6 +471,7 @@ void TapAttack::defend(Control& control, uint32_t engine) {
     const uint32_t hp = trace_ ? peek(memory, defenders_.hero, creature_health) : 0;
     const uint32_t target_hp = trace_ ? peek(memory, attacker, creature_health) : 0;
     issue(control, actor, order);
+    if (!control.transferring()) hold_defense_mouse(memory);
     if (trace_) {
         note_defense(std::string(repeat ? "repeat attacker=" : "attack attacker=") + std::to_string(order[order_target]) + " actor=" +
                      std::to_string(peek(memory, actor, object_id)) + " state=" +
@@ -465,19 +480,60 @@ void TapAttack::defend(Control& control, uint32_t engine) {
     }
 }
 
+void TapAttack::hold_defense_mouse(Memory& memory) {
+    const uint32_t mouse = peek(memory, mouse_cell);
+    if (!mouse || !memory.readable(mouse, mouse_picked_target + 4)) return;
+
+    uint16_t flags = 0;
+    memory.read(mouse, &flags, sizeof flags);
+    const uint32_t picked = peek(memory, mouse, mouse_picked_target);
+    if (defense_mouse_ != mouse) {
+        if (flags & mouse_left_held) return; // the player owns this press
+        defense_mouse_ = mouse;
+        previous_mouse_target_ = picked;
+        if (trace_) note_defense("hold attacker=" + std::to_string(defense_.attacker_id));
+    }
+    if (picked != defense_.attacker_id) {
+        previous_mouse_target_ = picked;
+        memory.store32(mouse + mouse_picked_target, defense_.attacker_id);
+    }
+    // Both the animation and the normal attack update consume this word from the guest mouse.
+    if (!(flags & mouse_left_held)) {
+        flags |= mouse_left_held;
+        memory.write(mouse, &flags, sizeof flags);
+    }
+}
+
+void TapAttack::release_defense_mouse(Memory& memory) {
+    const uint32_t mouse = std::exchange(defense_mouse_, 0);
+    if (!mouse || mouse != peek(memory, mouse_cell) || !memory.readable(mouse, mouse_picked_target + 4)) return;
+    uint16_t flags = 0;
+    memory.read(mouse, &flags, sizeof flags);
+    flags &= ~mouse_left_held;
+    memory.write(mouse, &flags, sizeof flags);
+    if (peek(memory, mouse, mouse_picked_target) == defense_.attacker_id) {
+        memory.store32(mouse + mouse_picked_target, previous_mouse_target_);
+    }
+}
+
+void TapAttack::interrupt_defense_input(Control& control) {
+    if (defense_mouse_) player_input(control, "manual input");
+}
+
 void TapAttack::issue(Control& control, uint32_t actor, const Order& order) {
     if (!scratch_) scratch_ = control.heap.allocate(sizeof(Order));
     control.memory.write(scratch_, order.data(), sizeof(order));
     control.invoke(creature_receive, event_call, {actor, scratch_});
 }
 
-void TapAttack::player_input(const char* reason) {
+void TapAttack::player_input(Control& control, const char* reason) {
     quiet_after_input_ = Clock::now() + manual_priority;
-    cancel_defense(reason);
+    cancel_defense(control, reason);
 }
 
-void TapAttack::cancel_defense(const char* reason) {
+void TapAttack::cancel_defense(Control& control, const char* reason) {
     if (!defense_.attacker) return;
+    release_defense_mouse(control.memory);
     if (trace_) note_defense("cancel attacker=" + std::to_string(defense_.attacker_id) + " " + reason);
     defense_ = {};
 }

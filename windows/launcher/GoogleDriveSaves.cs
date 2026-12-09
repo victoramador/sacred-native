@@ -278,9 +278,14 @@ namespace SacredWindows
                     if (!ValidId(id) || !SaveSync.Slot.IsMatch(slot ?? "") ||
                         !SaveSync.Hash.IsMatch(hash ?? "") ||
                         !long.TryParse(Field(record, "rev"), NumberStyles.None, CultureInfo.InvariantCulture, out seq) ||
-                        seq < 1 || seq > 999999999 || (parent.Length > 0 && (!SaveSync.Key.IsMatch(parent) ||
-                            long.Parse(parent.Substring(0, parent.IndexOf('.')), CultureInfo.InvariantCulture) >= seq))) continue;
-                    yield return new SaveVersion(slot, hash, parent, seq, id);
+                        seq < 1 || seq > 999999999 || (parent.Length > 0 && !SaveSync.ValidParent(parent, seq))) continue;
+                    var merged = new List<string>();
+                    for (int i = 0; i < SaveSync.MaxAdditionalParents; i++)
+                    {
+                        string other = Field(record, "merge" + i.ToString(CultureInfo.InvariantCulture));
+                        if (SaveSync.ValidParent(other, seq)) merged.Add(other);
+                    }
+                    yield return new SaveVersion(slot.ToUpperInvariant(), hash, parent, seq, id, merged);
             }
         }
 
@@ -295,6 +300,9 @@ namespace SacredWindows
             var properties = new Dictionary<string, string> { {"slot", version.Slot}, {"hash", version.Hash},
                 {"rev", version.Sequence.ToString(CultureInfo.InvariantCulture)}, {"sacredNative", RecordType} };
             if (version.Parent.Length != 0) properties.Add("base", version.Parent);
+            int merge = 0;
+            foreach (var parent in version.Parents)
+                if (parent != version.Parent) properties.Add("merge" + (merge++).ToString(CultureInfo.InvariantCulture), parent);
             string name = Path.GetFileNameWithoutExtension(version.Slot) + " - v" + properties["rev"] + " - " +
                 version.Hash.Substring(0, 12) + Path.GetExtension(version.Slot);
             byte[] metadata = Encode(new { name = name, parents = new[] { SaveDirectory() }, appProperties = properties });
