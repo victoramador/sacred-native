@@ -7,6 +7,7 @@
 #include <TargetConditionals.h>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "platform/digest.h"
 #include "runtime/process/loader.h"
@@ -439,6 +440,15 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 }
 @end
 
+#if !TARGET_OS_SIMULATOR
+std::string sacred_ios_embedded_module_path() {
+    @autoreleasepool {
+        return [NSBundle.mainBundle.bundleURL
+            URLByAppendingPathComponent:@"Frameworks/SacredGame.framework/SacredGame"].fileSystemRepresentation;
+    }
+}
+#endif
+
 bool sacred_ios_import(bool after_game) {
     @autoreleasepool {
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait LandscapeLeft LandscapeRight");
@@ -461,9 +471,12 @@ bool sacred_ios_import(bool after_game) {
         controller.presenter = info.info.uikit.window.rootViewController;
         controller.root = root;
         controller.game = [root URLByAppendingPathComponent:@"game" isDirectory:YES];
-        controller.module = canImportModule
-            ? [root URLByAppendingPathComponent:@"game-modules/libsacred_game.dylib"]
-            : [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Frameworks/SacredGame.framework/SacredGame"];
+#if TARGET_OS_SIMULATOR
+        controller.module = [root URLByAppendingPathComponent:@"game-modules/libsacred_game.dylib"];
+#else
+        const auto modulePath = sacred_ios_embedded_module_path();
+        controller.module = [NSURL fileURLWithFileSystemRepresentation:modulePath.c_str() isDirectory:NO relativeToURL:nil];
+#endif
         [controller mount];
         if (after_game && sacred_ios_drive_linked()) {
             controller.busy = YES;

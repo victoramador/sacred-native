@@ -51,6 +51,10 @@
 #if TARGET_OS_IPHONE
 #include <SDL.h>
 #include <SDL_main.h>
+#if !TARGET_OS_SIMULATOR
+#include <string>
+std::string sacred_ios_embedded_module_path();
+#endif
 #endif
 #include <atomic>
 #include <filesystem>
@@ -448,7 +452,11 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
         }
 
         if (game_module.empty()) {
+#if TARGET_OS_SIMULATOR
             game_module = root + "game-modules/libsacred_game.dylib";
+#else
+            game_module = sacred_ios_embedded_module_path();
+#endif
         }
     }
 #endif
