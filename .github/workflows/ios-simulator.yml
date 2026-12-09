@@ -29,6 +29,10 @@ jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphonesimulator, iphoneos]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,13 +81,13 @@ jobs:
           xcrun --sdk macosx clang++ -std=c++17 -fobjc-arc -framework Foundation \
             -Wno-deprecated-declarations tools/save_sync_check/ios_drive_check.mm -o "$RUNNER_TEMP/ios-drive-check"
           "$RUNNER_TEMP/ios-drive-check"
-      - name: Configure the simulator app
+      - name: Configure the iOS app
         env:
           SACRED_IOS_GOOGLE_CLIENT_ID: ${{ vars.SACRED_IOS_GOOGLE_CLIENT_ID }}
         run: >
           cmake -S ios -B build/ios-sim -G Xcode
           -DCMAKE_SYSTEM_NAME=iOS
-          -DCMAKE_OSX_SYSROOT=iphonesimulator
+          -DCMAKE_OSX_SYSROOT=${{ matrix.sdk }}
           -DCMAKE_OSX_ARCHITECTURES=arm64
           -DSACRED_DEPS_DIR="$RUNNER_TEMP/sacred-deps"
           -DFETCHCONTENT_SOURCE_DIR_SACRED_MINIZIP="$RUNNER_TEMP/sacred-deps/minizip-ng-4.2.2"
@@ -108,6 +112,7 @@ jobs:
             exit "$status"
           fi
       - name: Verify and package the simulator app for browser testing
+        if: matrix.sdk == 'iphonesimulator'
         run: |
           app=$(find build/ios-sim -type d -name 'SacredNative.app')
           test -d "$app"
@@ -126,11 +131,13 @@ jobs:
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
           unzip -tq "$RUNNER_TEMP/SacredNative-iOS-Simulator.zip"
       - uses: actions/upload-artifact@v4
+        if: matrix.sdk == 'iphonesimulator'
         with:
           name: SacredNative-iOS-Simulator
           path: ${{ runner.temp }}/SacredNative-iOS-Simulator.zip
           if-no-files-found: error
       - name: Boot the simulator and launch the app
+        if: matrix.sdk == 'iphonesimulator'
         shell: bash
         run: |
           app=$(find build/ios-sim -type d -name 'SacredNative.app')
@@ -170,7 +177,25 @@ jobs:
           echo "::error::Sacred Native did not open its import screen on the iPhone simulator"
           exit 1
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.sdk == 'iphonesimulator'
         with:
           name: ios-simulator-diagnostics
           path: ${{ runner.temp }}/ios-smoke/
+      - name: Package the unsigned iPhone runtime for private signing
+        if: matrix.sdk == 'iphoneos'
+        run: |
+          set -euo pipefail
+          app=$(find build/ios-sim -type d -name 'SacredNative.app' -print -quit)
+          test -d "$app"
+          xcrun vtool -show-build "$app/SacredNative" | grep -Eq 'platform[[:space:]]+IOS$'
+          mkdir -p "$RUNNER_TEMP/iphone/Payload"
+          ditto "$app" "$RUNNER_TEMP/iphone/Payload/SacredNative.app"
+          cd "$RUNNER_TEMP/iphone"
+          zip -qr "$RUNNER_TEMP/SacredNative-iPhone-unsigned.ipa" Payload
+          unzip -tq "$RUNNER_TEMP/SacredNative-iPhone-unsigned.ipa"
+      - uses: actions/upload-artifact@v4
+        if: matrix.sdk == 'iphoneos'
+        with:
+          name: SacredNative-iPhone-unsigned
+          path: ${{ runner.temp }}/SacredNative-iPhone-unsigned.ipa
+          if-no-files-found: error

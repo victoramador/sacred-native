@@ -1,6 +1,7 @@
 {
   "en": {
     "ios_module_import_prompt": "Game data imported. Select the iOS Simulator module for this copy.",
+    "ios_device_module_required": "This build needs a signed game module that matches the imported copy.",
     "ios_host_instructions": "In Sacred, open Multiplayer → Local Network, choose a character and select Create game. Choose the difficulty there. The invitation button appears when the game is listening for players.",
     "ios_host_invitation_address": "Give your guests the address %1$@, TCP port %2$d and the difficulty chosen in Sacred.",
     "ios_host_invitation_port": "Give your guests your IPv4 address, TCP port %1$d and the difficulty chosen in Sacred.",
@@ -8,6 +9,7 @@
   },
   "es": {
     "ios_module_import_prompt": "Datos del juego importados. Selecciona el módulo del simulador de iOS para esta copia.",
+    "ios_device_module_required": "Esta compilación necesita un módulo firmado que coincida con la copia importada.",
     "ios_host_instructions": "Abre el menú multijugador del juego (Sacred On-Line en SCRED1) y elige Red local. Selecciona un personaje, crea una partida y elige la dificultad. El botón de invitación aparece cuando la partida admite jugadores.",
     "ios_host_invitation_address": "Comparte con los invitados la dirección %1$@, el puerto TCP %2$d y la dificultad elegida en Sacred.",
     "ios_host_invitation_port": "Comparte con los invitados tu dirección IPv4, el puerto TCP %1$d y la dificultad elegida en Sacred.",

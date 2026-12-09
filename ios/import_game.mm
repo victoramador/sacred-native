@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 #include <mach-o/loader.h>
+#include <TargetConditionals.h>
 #include <cstdio>
 #include <cstring>
 
@@ -18,7 +19,15 @@ namespace {
 using namespace sacred_menu;
 
 NSString* const errorDomain = @"dev.sacredgold.ios.import";
+#if TARGET_OS_SIMULATOR
 NSString* const moduleName = @"libsacred_game.dylib";
+constexpr bool canImportModule = true;
+constexpr uint32_t modulePlatform = PLATFORM_IOSSIMULATOR;
+#else
+NSString* const moduleName = @"SacredGame";
+constexpr bool canImportModule = false;
+constexpr uint32_t modulePlatform = PLATFORM_IOS;
+#endif
 constexpr char scRed1Digest[] = "531212e4a3a649c01899777982a08ee79323e2f627a79e64c58a45acdb386da8";
 
 NSError* import_error(NSString* message) {
@@ -58,7 +67,8 @@ bool regular_file(NSURL* url) {
 
 NSString* module_error(NSURL* file, NSURL* game) {
     if (!regular_file(file) || ![file.lastPathComponent isEqualToString:moduleName]) {
-        return @"Select the private libsacred_game.dylib built for the iOS Simulator.";
+        return canImportModule ? @"Select the private libsacred_game.dylib built for the iOS Simulator."
+                               : sacred_ios_text(@"ios_device_module_required");
     }
     NSData* data = [NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nullptr];
     if (data.length < sizeof(mach_header_64)) return @"The selected module is incomplete.";
@@ -66,7 +76,7 @@ NSString* module_error(NSURL* file, NSURL* game) {
     [data getBytes:&header length:sizeof(header)];
     if (header.magic != MH_MAGIC_64 || header.cputype != CPU_TYPE_ARM64 || header.filetype != MH_DYLIB ||
         header.sizeofcmds > data.length - sizeof(header)) {
-        return @"The selected module is not an ARM64 iOS Simulator library.";
+        return @"The game module is not an ARM64 iOS library.";
     }
     const auto* cursor = static_cast<const uint8_t*>(data.bytes) + sizeof(header);
     uint32_t remaining = header.sizeofcmds;
@@ -77,7 +87,7 @@ NSString* module_error(NSURL* file, NSURL* game) {
         if (command.cmd == LC_BUILD_VERSION && command.cmdsize >= sizeof(build_version_command)) {
             build_version_command version{};
             memcpy(&version, cursor, sizeof(version));
-            if (version.platform != PLATFORM_IOSSIMULATOR) break;
+            if (version.platform != modulePlatform) break;
             try {
                 const auto digest = sacred::sha256(
                     sacred::read_image([game URLByAppendingPathComponent:@"Sacred.exe"].fileSystemRepresentation));
@@ -93,7 +103,7 @@ NSString* module_error(NSURL* file, NSURL* game) {
         cursor += command.cmdsize;
         remaining -= command.cmdsize;
     }
-    return @"The module must target the ARM64 iOS Simulator.";
+    return @"The game module targets a different iOS platform.";
 }
 
 bool copy_game_folder(NSURL* source, NSURL* target, void (^progress)(int), NSError** error) {
@@ -259,7 +269,8 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     UIView* crestRow = [[UIView alloc] init];
     crest.translatesAutoresizingMaskIntoConstraints = NO;
     [crestRow addSubview:crest];
-    NSString* state = self.ready ? @"game_ready" : self.gameImported ? @"ios_module_import_prompt" : @"game_import_prompt";
+    NSString* state = self.ready ? @"game_ready" : !self.gameImported ? @"game_import_prompt"
+        : canImportModule ? @"ios_module_import_prompt" : @"ios_device_module_required";
     self.status = note(self.feedback ?: sacred_ios_text(state), 14);
     UILabel* title = heading(sacred_ios_text(@"app_name"), 43);
     title.shadowColor = [UIColor.blackColor colorWithAlphaComponent:.65];
@@ -314,13 +325,13 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
     self.percentageLabel = nil;
     [self.form addArrangedSubview:[self cover]];
     __weak SacredImport* controller = self;
-    NSString* primaryKey = self.ready ? @"play" : self.gameImported ? @"module_choose" : @"choose_game_data";
+    NSString* primaryKey = self.ready ? @"play" : self.gameImported && canImportModule ? @"module_choose" : @"choose_game_data";
     UIButton* primary = action(sacred_ios_text(primaryKey), self.ready ? @"PLAY" : @"IMPORT", ^{
         if (controller.ready) [controller beginLaunch];
-        else [controller pick:!controller.gameImported];
+        else [controller pick:!controller.gameImported || !canImportModule];
     }, ButtonStyle::Primary);
     primary.accessibilityIdentifier = self.ready ? @"sacred.import.play"
-        : self.gameImported ? @"sacred.import.module" : @"sacred.import.folder";
+        : self.gameImported && canImportModule ? @"sacred.import.module" : @"sacred.import.folder";
     primary.enabled = !self.busy;
     [self.form addArrangedSubview:primary];
     [self.form setCustomSpacing:16 afterView:primary];
@@ -342,7 +353,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
         NSDictionary* section = sections[i];
         UIButton* button = action(sacred_ios_text(section[@"label"]), section[@"icon"], ^{
             void (^replaceModule)(void) = nil;
-            if (controller.gameImported) replaceModule = ^{ [controller pick:NO]; };
+            if (canImportModule && controller.gameImported) replaceModule = ^{ [controller pick:NO]; };
             sacred_ios_show_settings(controller.presenter, i, replaceModule);
         });
         button.accessibilityIdentifier = [@"sacred.home." stringByAppendingString:section[@"label"]];
@@ -450,7 +461,9 @@ bool sacred_ios_import(bool after_game) {
         controller.presenter = info.info.uikit.window.rootViewController;
         controller.root = root;
         controller.game = [root URLByAppendingPathComponent:@"game" isDirectory:YES];
-        controller.module = [root URLByAppendingPathComponent:@"game-modules/libsacred_game.dylib"];
+        controller.module = canImportModule
+            ? [root URLByAppendingPathComponent:@"game-modules/libsacred_game.dylib"]
+            : [NSBundle.mainBundle.bundleURL URLByAppendingPathComponent:@"Frameworks/SacredGame.framework/SacredGame"];
         [controller mount];
         if (after_game && sacred_ios_drive_linked()) {
             controller.busy = YES;
