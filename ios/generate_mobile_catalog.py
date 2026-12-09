@@ -37,6 +37,16 @@ def choices() -> dict[str, list[int]]:
             for key in keys}
 
 
+def touch_layout() -> list[dict[str, int | float]]:
+    source = (JAVA / "TouchControls.java").read_text(encoding="utf-8")
+    rows = re.findall(r'new Preset\("PRESET_\d+", (\d+), (\d+), ([\d.]+)f, ([\d.]+)f, (\d+), (\d+)\)', source)
+    if not rows:
+        raise ValueError("The Android default touch layout could not be read")
+    return [dict(action=int(action), second=int(second), x=float(x), y=float(y),
+                 size=int(size), opacity=int(opacity))
+            for action, second, x, y, size, opacity in rows]
+
+
 def appearance() -> dict:
     menu = (JAVA / "SacredMenu.java").read_text(encoding="utf-8")
     art = (JAVA / "SacredArt.java").read_text(encoding="utf-8")
@@ -65,7 +75,7 @@ def appearance() -> dict:
 def main(output: str) -> None:
     platform = json.loads(Path(__file__).with_name("launcher_strings.json").read_text(encoding="utf-8"))
     payload = {"strings": {language: strings(language) | platform[language] for language in LANGUAGES},
-               "bindings": bindings(), "choices": choices(), **appearance()}
+               "bindings": bindings(), "choices": choices(), "touch_layout": touch_layout(), **appearance()}
     Path(output).write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 

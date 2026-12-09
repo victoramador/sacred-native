@@ -90,6 +90,7 @@ add_custom_command(OUTPUT "${SACRED_IOS_MOBILE_CATALOG}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/generate_mobile_catalog.py" ${SACRED_ANDROID_STRINGS}
         "${CMAKE_CURRENT_SOURCE_DIR}/launcher_strings.json"
         "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/AppSettings.java"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/TouchControls.java"
         "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/PadBindings.java"
         "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/LauncherSettings.java"
         "${CMAKE_CURRENT_SOURCE_DIR}/../android/app/src/dev/sacredgold/android/SacredArt.java"

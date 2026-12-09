@@ -24,8 +24,8 @@ final class PadBindings {
             this.direction = direction;
         }
 
-        String label(ImportActivity activity) {
-            return direction ? activity.text(R.string.pad_dpad, label) : label;
+        String label(Context context) {
+            return direction ? AppLanguage.text(context, R.string.pad_dpad, label) : label;
         }
     }
 
@@ -76,8 +76,8 @@ final class PadBindings {
             this.slot = slot;
         }
 
-        String label(ImportActivity activity) {
-            return slot == 0 ? activity.text(label) : activity.text(label, slot);
+        String label(Context context) {
+            return slot == 0 ? AppLanguage.text(context, label) : AppLanguage.text(context, label, slot);
         }
 
         static Action fromId(String id) {
@@ -139,12 +139,18 @@ final class PadBindings {
 
     static List<String> arguments(Context context) {
         List<String> arguments = new ArrayList<>();
+        for (String line : bindings(context)) arguments.add("--android-pad-bind=" + line);
+        return arguments;
+    }
+
+    static List<String> bindings(Context context) {
+        List<String> arguments = new ArrayList<>();
         for (Button button : Button.values()) {
             Combination combination = combination(context, button);
             Action action = selected(context, button);
             String binding = combination != null ? COMBINATION + TouchActions.encode(combination.first, combination.second)
                 : action != Action.DEFAULT ? action.id : null;
-            if (binding != null) arguments.add("--android-pad-bind=" + button.name() + ":" + binding);
+            if (binding != null) arguments.add(button.name() + ":" + binding);
         }
         return arguments;
     }

@@ -16,6 +16,7 @@
 #include "proximity_voice.h"
 #include "texture_pack.h"
 #include "platform/android_input.h"
+#include <utility>
 #include "runtime/ddraw/android_hud.h"
 
 namespace {
@@ -50,9 +51,7 @@ NSDictionary* control(int action, double x, double y) {
 }
 
 NSArray<NSDictionary*>* defaults() {
-    return @[control('I', .92, .24), control(257, .92, .37), control(32, .92, .50),
-             control('R', .92, .63), control(27, .92, .76), control(259, .08, .43),
-             control(260, .08, .57), control(256, .08, .73), control(13, .08, .25), control(9, .08, .89)];
+    return catalog()[@"touch_layout"] ?: @[];
 }
 
 double inventoryPosition(int action) {
@@ -80,7 +79,7 @@ NSArray<NSDictionary*>* layout(int mode) {
     for (NSDictionary* button in layout(0)) {
         int action = [button[@"action"] intValue];
         if (mode == 2) {
-            if (menuAction(action)) [inherited addObject:button];
+            if (![button[@"second"] intValue] && menuAction(action)) [inherited addObject:button];
             continue;
         }
         double y = inventoryPosition(action);
@@ -169,7 +168,6 @@ NSString* sacred_ios_text(NSString* key) {
                                       : actionName(code, true);
     self.backgroundColor = UIColor.clearColor;
     self.opaque = NO;
-    self.alpha = [settings[@"opacity"] doubleValue] / 100.0;
     [self setNeedsDisplay];
 }
 
@@ -180,6 +178,17 @@ NSString* sacred_ios_text(NSString* key) {
 
 - (void)drawRect:(CGRect)area {
     (void)area;
+    CGContextRef context = UIGraphicsGetCurrentContext();
+    const CGFloat opacity = std::clamp([self.settings[@"opacity"] doubleValue] / 100.0, 0.0, 1.0);
+    CGContextSaveGState(context);
+    CGContextSetAlpha(context, self.editing ? std::max(.25, opacity) : opacity);
+    CGContextBeginTransparencyLayer(context, nullptr);
+    [self drawControl];
+    CGContextEndTransparencyLayer(context);
+    CGContextRestoreGState(context);
+}
+
+- (void)drawControl {
     CGRect ring = CGRectInset(self.bounds, 2, 2);
     UIBezierPath* bezel = [UIBezierPath bezierPathWithOvalInRect:ring];
     [(self.active || self.selectedForEditing ? [gold() colorWithAlphaComponent:.33] : [panelColor() colorWithAlphaComponent:.84]) setFill];
@@ -272,12 +281,16 @@ NSString* sacred_ios_text(NSString* key) {
 @property(nonatomic) NSUInteger highlighted;
 - (void)loadMode:(int)mode;
 - (void)startWatchingGame;
+- (void)cancelGameTouches;
 @end
+
+static void showGameSettings(SacredTouchCanvas* canvas);
 
 @implementation SacredTouchCanvas {
     NSTimer* timer_;
     UIButton* talk_;
     UIButton* invitation_;
+    UIButton* settings_;
 }
 - (void)loadMode:(int)mode {
     self.mode = mode;
@@ -302,6 +315,10 @@ NSString* sacred_ios_text(NSString* key) {
     }
     if (talk_) [self bringSubviewToFront:talk_];
     if (invitation_) [self bringSubviewToFront:invitation_];
+    if (settings_) {
+        settings_.hidden = mode == 2;
+        [self bringSubviewToFront:settings_];
+    }
     [self setNeedsLayout];
 }
 - (void)layoutSubviews {
@@ -319,10 +336,11 @@ NSString* sacred_ios_text(NSString* key) {
         button.bounds = CGRectMake(0, 0, size, size);
         button.center = CGPointMake(x, y);
     }
-    if (talk_) talk_.frame = CGRectMake(CGRectGetMidX(self.bounds) - 48, self.safeAreaInsets.top + 6, 96, 42);
+    const CGFloat center = CGRectGetMidX(self.bounds), top = self.safeAreaInsets.top + 6;
+    if (settings_) settings_.frame = CGRectMake(center - 24, top, 48, 48);
+    if (talk_) talk_.frame = CGRectMake(center - 128, top + 3, 96, 42);
     if (invitation_) {
-        const CGFloat left = CGRectGetMidX(self.bounds) + (talk_ ? 56 : -22);
-        invitation_.frame = CGRectMake(left, self.safeAreaInsets.top + 6, 44, 44);
+        invitation_.frame = CGRectMake(center + 32, top + 2, 44, 44);
     }
 }
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
@@ -350,6 +368,19 @@ NSString* sacred_ios_text(NSString* key) {
     }
 }
 - (void)startWatchingGame {
+    UIButtonConfiguration* settingsStyle = UIButtonConfiguration.filledButtonConfiguration;
+    settingsStyle.image = [UIImage systemImageNamed:@"gearshape"];
+    settingsStyle.baseForegroundColor = gold();
+    settingsStyle.baseBackgroundColor = panelColor();
+    settingsStyle.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    settings_ = [UIButton buttonWithConfiguration:settingsStyle primaryAction:nil];
+    settings_.accessibilityLabel = sacred_ios_text(@"in_game_settings");
+    settings_.accessibilityIdentifier = @"sacred.game.settings";
+    settings_.hidden = self.mode == 2;
+    [settings_ addTarget:self action:@selector(openGameSettings) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:settings_];
+    [self setNeedsLayout];
+
     if (sacred_ios_voice_enabled() && sacred_ios_voice_mode() == VoiceMode::PushToTalk) {
         UIButtonConfiguration* appearance = UIButtonConfiguration.filledButtonConfiguration;
         appearance.title = sacred_ios_text(@"talk");
@@ -394,13 +425,20 @@ NSString* sacred_ios_text(NSString* key) {
 - (void)talkPress { sacred_ios_voice_pressed(true); }
 - (void)talkRelease { sacred_ios_voice_pressed(false); }
 - (void)showInvitation { sacred_ios_show_invitation(self.window.rootViewController); }
+- (void)openGameSettings { showGameSettings(self); }
+- (void)showGameSettings:(UIScreenEdgePanGestureRecognizer*)gesture {
+    if (gesture.state == UIGestureRecognizerStateRecognized) [self openGameSettings];
+}
+- (void)cancelGameTouches {
+    for (UIView* view in self.subviews) {
+        if ([view isKindOfClass:SacredMobileButton.class]) [(SacredMobileButton*)view resetInput];
+    }
+    if (talk_) sacred_ios_voice_pressed(false);
+}
 - (void)willMoveToSuperview:(UIView*)newSuperview {
     if (!newSuperview) {
         [timer_ invalidate];
-        for (UIView* view in self.subviews) {
-            if ([view isKindOfClass:SacredMobileButton.class]) [(SacredMobileButton*)view resetInput];
-        }
-        if (talk_) sacred_ios_voice_pressed(false);
+        [self cancelGameTouches];
     }
     [super willMoveToSuperview:newSuperview];
 }
@@ -417,6 +455,10 @@ void sacred_ios_attach_controls(SDL_Window* window) {
     overlay.highlighted = NSNotFound;
     [overlay loadMode:2];
     [parent addSubview:overlay];
+    UIScreenEdgePanGestureRecognizer* back = [[UIScreenEdgePanGestureRecognizer alloc]
+        initWithTarget:overlay action:@selector(showGameSettings:)];
+    back.edges = UIRectEdgeLeft;
+    [parent addGestureRecognizer:back];
     [overlay startWatchingGame];
     objc_setAssociatedObject(parent, attachedControls, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -503,6 +545,7 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
 @property(nonatomic, strong) UIStackView* editorToolbar;
 @property(nonatomic) int mode;
 @property(nonatomic) NSUInteger selection;
+@property(nonatomic, copy) void (^finished)(void);
 - (void)reloadLayout;
 - (void)update:(NSUInteger)index fields:(NSDictionary*)fields;
 - (void)showSecondAction;
@@ -566,7 +609,7 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
     })];
     [self.editorToolbar addArrangedSubview:[[UIView alloc] init]];
     [self.editorToolbar addArrangedSubview:taskButton(sacred_ios_text(@"done"), ^{
-        [editor dismissViewControllerAnimated:YES completion:nil];
+        [editor dismissViewControllerAnimated:YES completion:editor.finished];
     })];
 }
 
@@ -700,7 +743,7 @@ void addToggle(UIStackView* stack, NSString* name, NSString* key, BOOL defaultVa
             [editor update:editor.selection fields:@{@"size": @(value)}];
             [editor.canvas loadMode:editor.mode];
         }, 1, sacred_ios_text(@"control_size_value"));
-        addMeter(self.controls, sacred_ios_text(@"control_opacity"), 25, 100, [item[@"opacity"] intValue], ^(int value) {
+        addMeter(self.controls, sacred_ios_text(@"control_opacity"), 0, 100, [item[@"opacity"] intValue], ^(int value) {
             [editor update:editor.selection fields:@{@"opacity": @(value)}];
             [editor.canvas loadMode:editor.mode];
         }, 1, sacred_ios_text(@"percent_value"));
@@ -931,6 +974,7 @@ enum class Detail { None, OnlineGuide, Bindings };
 @property(nonatomic) NSInteger section;
 @property(nonatomic) Detail detail;
 @property(nonatomic, copy) void (^replaceModule)(void);
+@property(nonatomic, copy) void (^finishGameSettings)(void);
 @property(nonatomic) BOOL importingProfile;
 @property(nonatomic) ProfileImport importKind;
 @property(nonatomic, copy) NSString* importLanguage;
@@ -1260,7 +1304,7 @@ enum class Detail { None, OnlineGuide, Bindings };
 - (void)showBindings {
     [self.form addArrangedSubview:heading(sacred_ios_text(@"pad_bindings"), 30)];
     UIStackView* group = panel(self.form);
-    [group addArrangedSubview:note(sacred_ios_text(@"pad_bindings_hint"))];
+    [group addArrangedSubview:note(sacred_ios_text(self.finishGameSettings ? @"in_game_input_hint" : @"pad_bindings_hint"))];
     __weak SacredMobileSettings* settings = self;
     [group addArrangedSubview:taskButton(sacred_ios_text(@"pad_reset"), ^{
         [preferences() removeObjectForKey:@"pad_bindings"];
@@ -1420,6 +1464,55 @@ enum class Detail { None, OnlineGuide, Bindings };
         else [self showBindings];
         return;
     }
+    if (self.finishGameSettings) {
+        if (self.section < 0) {
+            backButton(self.form, sacred_ios_text(@"done"), ^{
+                [settings dismissViewControllerAnimated:YES completion:settings.finishGameSettings];
+            });
+            UIStackView* group = panel(self.form, sacred_ios_text(@"in_game_settings"));
+            [group addArrangedSubview:action(sacred_ios_text(@"customize_controls"), @"CONTROLS", ^{
+                SacredControlEditor* editor = [[SacredControlEditor alloc] init];
+                editor.finished = settings.finishGameSettings;
+                editor.modalPresentationStyle = UIModalPresentationFullScreen;
+                [settings presentViewController:editor animated:YES completion:nil];
+            })];
+            [group addArrangedSubview:action(sacred_ios_text(@"pad_bindings"), nil, ^{
+                settings.section = 3;
+                [settings openDetail:Detail::None];
+            })];
+            [group addArrangedSubview:action(sacred_ios_text(@"section_display"), @"DISPLAY", ^{
+                settings.section = 0;
+                [settings openDetail:Detail::None];
+            })];
+            [group addArrangedSubview:action(sacred_ios_text(@"in_game_original_menu"), nil, ^{
+                void (^finished)(void) = settings.finishGameSettings;
+                [settings dismissViewControllerAnimated:YES completion:^{
+                    if (finished) finished();
+                    sacred::send_touch_control(27, 2);
+                }];
+            })];
+            return;
+        }
+        backButton(self.form, sacred_ios_text(@"in_game_settings"), ^{
+            if (settings.finishGameSettings) settings.finishGameSettings();
+            settings.section = -1;
+            [settings openDetail:Detail::None];
+        });
+        if (self.section == 0) {
+            UIStackView* group = panel(self.form, sacred_ios_text(@"section_display"));
+            NSDictionary* choices = catalog()[@"choices"];
+            [group addArrangedSubview:note(sacred_ios_text(@"in_game_display_next_launch"))];
+            addChoice(group, @"render_height", @"render_height", choices[@"HEIGHTS"],
+                      @[sacred_ios_text(@"height_default"), @"900p", @"1080p", @"1200p", @"1440p",
+                        @"1600p", @"1800p", @"2160p", sacred_ios_text(@"height_native")], ^{ [settings render]; });
+            addChoice(group, @"aspect_ratio", @"render_aspect", choices[@"ASPECTS"],
+                      @[sacred_ios_text(@"aspect_auto"), @"16:9", @"16:10", @"21:9", @"4:3", @"32:9"],
+                      ^{ [settings render]; });
+        } else {
+            [self showBindings];
+        }
+        return;
+    }
     backButton(self.form, sacred_ios_text(@"home"), ^{
         if (!settings.importingProfile && !sacred_ios_drive_busy()) [settings dismissViewControllerAnimated:YES completion:nil];
     });
@@ -1451,6 +1544,32 @@ enum class Detail { None, OnlineGuide, Bindings };
     }
 }
 @end
+
+static void showGameSettings(SacredTouchCanvas* canvas) {
+    UIViewController* presenter = canvas.window.rootViewController;
+    if (!presenter || presenter.presentedViewController) return;
+    [canvas cancelGameTouches];
+    __weak SacredTouchCanvas* weakCanvas = canvas;
+    void (^apply)(void) = ^{
+        SacredTouchCanvas* current = weakCanvas;
+        if (current) [current loadMode:current.mode];
+        std::string bindings;
+        NSDictionary* saved = [preferences() dictionaryForKey:@"pad_bindings"];
+        for (NSString* button in padButtonOrder()) {
+            NSString* action = saved[button];
+            if (!action) continue;
+            if (!bindings.empty()) bindings += '\n';
+            bindings += std::string(button.UTF8String) + ":" + action.UTF8String;
+        }
+        sacred::request_mobile_input_settings({[preferences() boolForKey:@"cursor_only"], std::move(bindings)});
+    };
+    SacredMobileSettings* settings = [[SacredMobileSettings alloc] init];
+    settings.section = -1;
+    settings.finishGameSettings = apply;
+    settings.modalPresentationStyle = UIModalPresentationFullScreen;
+    settings.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [presenter presentViewController:settings animated:YES completion:nil];
+}
 
 void sacred_ios_show_settings(UIViewController* presenter, NSInteger section, void (^replaceModule)(void)) {
     SacredMobileSettings* settings = [[SacredMobileSettings alloc] init];

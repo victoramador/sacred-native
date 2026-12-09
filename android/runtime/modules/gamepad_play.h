@@ -80,6 +80,7 @@ public:
 #ifdef SACRED_MOBILE_INPUT
     // Called at startup, before the game can present a frame.
     void set_android_bindings(const AndroidPadBindings& bindings) { android_bindings_ = bindings; }
+    void update_android_bindings(Control& control, const AndroidPadBindings& bindings);
     void set_android_reference_layout(bool enabled) { reference_layout_ = enabled; }
 #endif
     // At every present of the primary surface, on the guest thread that presents.

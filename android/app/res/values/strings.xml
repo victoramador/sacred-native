@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="in_game_settings">In-game settings</string>
+    <string name="in_game_original_menu">Open Sacred menu</string>
+    <string name="in_game_input_hint">Button changes apply when you return to the game.</string>
+    <string name="in_game_display_next_launch">Resolution and aspect changes apply the next time Sacred starts.</string>
     <string name="app_name">Sacred Gold</string>
     <string name="play">Play</string>
     <string name="multiplayer">Multiplayer</string>

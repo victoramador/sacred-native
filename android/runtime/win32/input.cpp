@@ -127,6 +127,11 @@ void Menu::translate_events() {
                                     event.kind == HostEventKind::MouseUp || event.kind == HostEventKind::Wheel ||
                                     event.kind == HostEventKind::KeyDown || event.kind == HostEventKind::KeyUp ||
                                     event.kind == HostEventKind::Text;
+#ifdef SACRED_MOBILE_INPUT
+        if ((pointer_or_key || event.kind == HostEventKind::FocusLost) && defense_input_interrupt_) {
+            defense_input_interrupt_(active_control());
+        }
+#endif
         if (!window && pointer_or_key) {
             // SDL reports window 0 for a button release that ends outside every window of ours; dropping it would leave
             // the guest believing the button is still down. Deliver it to the window that last saw input.

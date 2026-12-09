@@ -1,4 +1,6 @@
 #pragma once
+#include <optional>
+#include <string>
 
 namespace sacred {
 constexpr int android_control_event = 0x53414352;
@@ -36,6 +38,14 @@ struct AndroidStick {
     float x, y;
     bool active;
 };
+
+struct MobileInputSettings {
+    bool cursor_only;
+    std::string bindings; // One BUTTON:ACTION assignment per line.
+};
+
+void request_mobile_input_settings(MobileInputSettings settings);
+std::optional<MobileInputSettings> take_mobile_input_settings();
 
 AndroidStick android_stick(int index);
 AndroidTargetAction take_android_target_action();

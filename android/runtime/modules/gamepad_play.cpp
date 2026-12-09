@@ -356,7 +356,6 @@ int GamepadPlay::action_for(uint32_t bit, bool layer, const UiView& view) const 
 #ifdef SACRED_MOBILE_INPUT
     (void)layer;
     if (const int combination = android_bindings_.combination(bit)) return combination;
-    if (!reference_layout_) return none;
     const PadAction binding = android_bindings_.action(bit);
     if (binding != PadAction::standard) return action_for_android_binding(binding, view);
 
@@ -428,6 +427,14 @@ int GamepadPlay::action_for(uint32_t bit, bool layer, const UiView& view) const 
 }
 
 #ifdef SACRED_MOBILE_INPUT
+void GamepadPlay::update_android_bindings(Control& control, const AndroidPadBindings& bindings) {
+    const uint32_t held = previous_ | suppressed_;
+    leave(control);
+    suppressed_ = held;
+    previous_ = 0;
+    android_bindings_ = bindings;
+}
+
 int GamepadPlay::action_for_android_binding(AndroidPadAction binding, const UiView& view) const {
     if (context_ == Context::movie) {
         return binding == PadAction::primary || binding == PadAction::back || binding == PadAction::pause
@@ -546,6 +553,14 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
         };
 #ifdef SACRED_MOBILE_INPUT
         if (!reference_layout_) {
+            const bool world_frame = allow_legacy_movement && main_loop_present(control, scred1_flip_return);
+            const Context legacy_context = movie_playing() ? Context::movie : world_frame ? Context::world : Context::menus;
+            if (legacy_context != context_) {
+                leave(control);
+                suppressed_ = pad.buttons;
+                previous_ = 0;
+                context_ = legacy_context;
+            }
             const bool pointer_ready = pending_.empty();
             update_pointer();
             if (pointer_ready) {
@@ -553,7 +568,7 @@ void GamepadPlay::present(Control& control, [[maybe_unused]] bool allow_legacy_m
                 move_android_cursor(pad, dt);
             }
             update_buttons(control, pad.buttons);
-            if (allow_legacy_movement && main_loop_present(control, scred1_flip_return)) {
+            if (world_frame) {
                 world(control, pad, now);
             } else if (!allow_legacy_movement) {
                 walking_ = false;

@@ -7,6 +7,7 @@
 #include "town_portal.h"
 #include "region_kills.h"
 #include "gamepad_play.h"
+#include "../../platform/android_input.h"
 #ifdef SACRED_MOBILE_INPUT
 #include "game_frame.h"
 #include "tap_attack.h"
@@ -967,7 +968,7 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
                 env ? std::string(env) : sacred::read_setting(profile + "/Settings.cfg", "GAMEPAD");
             const bool physical_controller = !value.empty() && value != "0";
 #ifdef SACRED_MOBILE_INPUT
-            const bool sticks_enabled = physical_controller || android.touch_sticks;
+            const bool sticks_enabled = true; // Touch controls can be added after launch.
 #else
             const bool sticks_enabled = reference_layout && physical_controller;
 #endif
@@ -1194,6 +1195,11 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             tap_attack = std::make_unique<sacred::TapAttack>(event, std::filesystem::exists(profile + "/tap-attack-trace"),
                                                              android.tap_attack, android.auto_defense);
             tap_attack->bind(control);
+            if (android.auto_defense) {
+                menu.set_defense_input_interrupt([attack = tap_attack.get()](sacred::Control& guest) {
+                    attack->interrupt_defense_input(guest);
+                });
+            }
         }
 #endif
 
@@ -1256,6 +1262,17 @@ int run_guest(int argc, char** argv, sacred::WindowHost* host) {
             }
 
             if (gamepad) {
+#ifdef SACRED_MOBILE_INPUT
+                if (auto requested = sacred::take_mobile_input_settings()) {
+                    sacred::AndroidPadBindings bindings;
+                    std::istringstream entries(requested->bindings);
+                    for (std::string line; std::getline(entries, line);) {
+                        if (!bindings.set(line)) event("ANDROID_PAD_BINDING_IGNORED");
+                    }
+                    host->set_android_cursor_only(requested->cursor_only);
+                    gamepad->update_android_bindings(sacred::active_control(), bindings);
+                }
+#endif
                 gamepad->present(sacred::active_control(), allow_legacy_movement);
             }
 

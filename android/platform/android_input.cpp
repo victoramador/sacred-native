@@ -9,11 +9,15 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <mutex>
+#include <utility>
 
 namespace {
 constexpr uint64_t active_bit = uint64_t{1} << 32;
 std::atomic<uint64_t> sticks[2]{};
 std::atomic<uint64_t> target_request{};
+std::mutex settings_mutex;
+std::optional<sacred::MobileInputSettings> requested_settings;
 constexpr int target_action_bits = 2;
 constexpr uint64_t target_action_mask = (1 << target_action_bits) - 1;
 
@@ -29,6 +33,16 @@ uint16_t pack_axis(float value) {
 float unpack_axis(uint64_t value) {
     return float(int16_t(uint16_t(value))) / 32767.0f;
 }
+}
+
+void sacred::request_mobile_input_settings(MobileInputSettings settings) {
+    std::scoped_lock lock(settings_mutex);
+    requested_settings = std::move(settings);
+}
+
+std::optional<sacred::MobileInputSettings> sacred::take_mobile_input_settings() {
+    std::scoped_lock lock(settings_mutex);
+    return std::exchange(requested_settings, std::nullopt);
 }
 
 sacred::AndroidStick sacred::android_stick(int index) {
@@ -84,6 +98,15 @@ bool sacred::send_touch_control(int action, int phase) {
 }
 
 #ifdef __ANDROID__
+extern "C" JNIEXPORT void JNICALL
+Java_dev_sacredgold_android_GameActivity_applyInputSettings(JNIEnv* env, jclass, jboolean cursor_only, jstring bindings) {
+    if (!bindings) return;
+    const char* text = env->GetStringUTFChars(bindings, nullptr);
+    if (!text) return;
+    sacred::request_mobile_input_settings({cursor_only == JNI_TRUE, text});
+    env->ReleaseStringUTFChars(bindings, text);
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_dev_sacredgold_android_GameActivity_sendStick(JNIEnv*, jclass, jint index, jfloat x, jfloat y, jboolean active) {
     sacred::send_touch_stick(index, x, y, active == JNI_TRUE);

@@ -21,6 +21,7 @@
         <activity android:name=".ControlLayoutActivity" android:exported="false"
             android:screenOrientation="sensorLandscape" />
         <activity android:name=".GameActivity" android:exported="false"
+            android:enableOnBackInvokedCallback="false"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode"
             android:screenOrientation="sensorLandscape" />
         <service android:name=".HostService" android:exported="false" android:process=":host"

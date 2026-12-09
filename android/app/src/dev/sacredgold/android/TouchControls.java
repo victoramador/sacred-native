@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 final class TouchControls extends FrameLayout {
-    static final int MIN_SIZE = 42, MAX_SIZE = 110, MIN_OPACITY = 25;
+    static final int MIN_SIZE = 42, MAX_SIZE = 110, MIN_OPACITY = 0;
     private static final int MAX_BUTTONS = 24;
     private static final int DEFAULT_SIZE = 52, DEFAULT_OPACITY = 82;
     private static final int STICK_SIZE = 96;
@@ -24,8 +24,48 @@ final class TouchControls extends FrameLayout {
     static final int CANCEL = 3;
     private static final String PREFERENCES = "touch_controls", ORDER = "button_order";
     private static final String CURSOR_ONLY = "cursor_only";
-    private static final String DEFAULT_ORDER =
-        "INVENTORY,ABILITY,HEALING,CONCENTRATION,MENU,ZOOM_IN,ZOOM_OUT,LEFT_CLICK,ENTER,TAB";
+    private static final class Preset {
+        final String id;
+        final int action, second, size, opacity;
+        final float x, y;
+
+        Preset(String id, int action, int second, float x, float y, int size, int opacity) {
+            this.id = id;
+            this.action = action;
+            this.second = second;
+            this.x = x;
+            this.y = y;
+            this.size = size;
+            this.opacity = opacity;
+        }
+    }
+    private static final Preset[] DEFAULTS = {
+        new Preset("PRESET_1", 262, 0, 0.73586310f, 0.72368421f, 110, 25),
+        new Preset("PRESET_2", 261, 0, 0.27083333f, 0.72450658f, 110, 25),
+        new Preset("PRESET_3", 256, 0, 0.12797619f, 0.65378289f, 96, 25),
+        new Preset("PRESET_4", 257, 0, 0.86142113f, 0.38281250f, 84, 25),
+        new Preset("PRESET_5", 263, 0, 0.91964286f, 0.62171053f, 75, 25),
+        new Preset("PRESET_6", 264, 0, 0.90736607f, 0.87582237f, 75, 25),
+        new Preset("PRESET_7", 259, 0, 0.04854911f, 0.22162829f, 52, 25),
+        new Preset("PRESET_8", 260, 0, 0.05189732f, 0.39597039f, 52, 25),
+        new Preset("PRESET_9", 17, 0, 0.82161458f, 0.55222039f, 52, 25),
+        new Preset("PRESET_10", 258, 0, 0.73902530f, 0.11718750f, 52, 25),
+        new Preset("PRESET_11", 18, 0, 0.94661458f, 0.34087171f, 52, 25),
+        new Preset("PRESET_12", 257, 17, 0.72377232f, 0.34991776f, 52, 25),
+        new Preset("PRESET_13", 257, 16, 0.80561756f, 0.90090461f, 52, 25),
+    };
+    private static final String DEFAULT_ORDER = defaultOrder();
+
+    private static String defaultOrder() {
+        String[] ids = new String[DEFAULTS.length];
+        for (int i = 0; i < ids.length; ++i) ids[i] = DEFAULTS[i].id;
+        return String.join(",", ids);
+    }
+
+    private static Preset preset(String id) {
+        for (Preset entry : DEFAULTS) if (entry.id.equals(id)) return entry;
+        return null;
+    }
 
     enum Layout {
         GAME("", R.string.touch_layout_game),
@@ -64,6 +104,7 @@ final class TouchControls extends FrameLayout {
     private final boolean haptics;
     private final Runnable gameUiPoll = this::pollGameUi;
     private Layout layout = Layout.GAME;
+    private Consumer<Layout> onLayoutChanged;
 
     private static native int nativeUiMode();
 
@@ -87,7 +128,8 @@ final class TouchControls extends FrameLayout {
         SharedPreferences saved = preferences(context);
         for (Layout layout : Layout.values()) {
             for (String id : saved.getString(layout.prefix + ORDER, DEFAULT_ORDER).split(",")) {
-                int action = saved.getInt(layout.prefix + id + "_action", 0);
+                Preset fallback = preset(id);
+                int action = saved.getInt(layout.prefix + id + "_action", fallback == null ? 0 : fallback.action);
                 if (action == TouchActions.MOVE_STICK || action == TouchActions.CURSOR_STICK
                     || action == TouchActions.AUTO_ABILITY || action == TouchActions.TARGET_ATTACK) return true;
             }
@@ -120,7 +162,7 @@ final class TouchControls extends FrameLayout {
                     resize(button);
                     continue;
                 }
-            } else if (button.action.availableInMenus()) {
+            } else if (button.secondary == null && button.action.availableInMenus()) {
                 continue;
             }
             buttons.remove(id);
@@ -130,40 +172,57 @@ final class TouchControls extends FrameLayout {
 
     private String key(String id) { return layout.prefix + id; }
 
+    void setOnLayoutChanged(Consumer<Layout> listener) {
+        onLayoutChanged = listener;
+        listener.accept(layout);
+    }
+
     void setLayout(Layout next) {
         if (next == layout) return;
+        layout = next;
+        reloadLayout();
+        if (onLayoutChanged != null) onLayoutChanged.accept(next);
+    }
+
+    void reloadLayout() {
         releaseAll();
         buttons.clear();
         removeAllViews();
-        layout = next;
         loadButtons();
     }
 
     private ControlView addViewFor(String id, TouchActions.Action initial, boolean inherit) {
         float x = .92f, y = .24f;
         int action = TouchActions.ESC;
-        // The original button IDs keep any saved positions, sizes and opacity.
-        switch (id) {
-            case "INVENTORY": action = 'I'; break;
-            case "ABILITY": action = TouchActions.RIGHT_CLICK; y = .37f; break;
-            case "HEALING": action = TouchActions.SPACE; y = .50f; break;
-            case "CONCENTRATION": action = 'R'; y = .63f; break;
-            case "MENU": y = .76f; break;
-            case "ZOOM_IN": action = TouchActions.WHEEL_UP; x = .08f; y = .43f; break;
-            case "ZOOM_OUT": action = TouchActions.WHEEL_DOWN; x = .08f; y = .57f; break;
-            case "LEFT_CLICK": action = TouchActions.LEFT_CLICK; x = .08f; y = .73f; break;
-            case "ENTER": action = TouchActions.ENTER; x = .08f; y = .25f; break;
-            case "TAB": action = TouchActions.TAB; x = .08f; y = .89f; break;
-            default:
-                // New buttons start in a free spot near the right edge, clear of the editor panel.
-                x = .80f;
-                y = .19f;
-                for (int i = 0; i < MAX_BUTTONS; i++) {
-                    if (freeSpot(x, y)) break;
-                    y += .15f;
-                    if (y > .9f) { y = .19f; x -= .11f; }
-                }
-                break;
+        Preset preset = preset(id);
+        if (preset != null) {
+            x = preset.x;
+            y = preset.y;
+            action = preset.action;
+        } else {
+            // The original button IDs keep any saved positions, sizes and opacity.
+            switch (id) {
+                case "INVENTORY": action = 'I'; break;
+                case "ABILITY": action = TouchActions.RIGHT_CLICK; y = .37f; break;
+                case "HEALING": action = TouchActions.SPACE; y = .50f; break;
+                case "CONCENTRATION": action = 'R'; y = .63f; break;
+                case "MENU": y = .76f; break;
+                case "ZOOM_IN": action = TouchActions.WHEEL_UP; x = .08f; y = .43f; break;
+                case "ZOOM_OUT": action = TouchActions.WHEEL_DOWN; x = .08f; y = .57f; break;
+                case "LEFT_CLICK": action = TouchActions.LEFT_CLICK; x = .08f; y = .73f; break;
+                case "ENTER": action = TouchActions.ENTER; x = .08f; y = .25f; break;
+                case "TAB": action = TouchActions.TAB; x = .08f; y = .89f; break;
+                default:
+                    // New buttons start in a free spot near the right edge, clear of the editor panel.
+                    x = .80f;
+                    y = .19f;
+                    for (int i = 0; i < MAX_BUTTONS; i++) {
+                        if (freeSpot(x, y)) break;
+                        y += .15f;
+                        if (y > .9f) { y = .19f; x -= .11f; }
+                    }
+                    break;
+            }
         }
         ControlView button = new ControlView(getContext(), id);
         if (initial != null && initial.isStick()) {
@@ -173,15 +232,16 @@ final class TouchControls extends FrameLayout {
         String savedId = inherit ? id : key(id);
         button.x = preferences.getFloat(savedId + "_x", x);
         button.y = preferences.getFloat(savedId + "_y", y);
-        button.opacity = preferences.getInt(savedId + "_opacity", DEFAULT_OPACITY);
+        button.opacity = preferences.getInt(savedId + "_opacity", preset == null ? DEFAULT_OPACITY : preset.opacity);
         TouchActions.Action saved = TouchActions.find(preferences.getInt(savedId + "_action", action));
         button.action = initial != null ? initial : saved != null ? saved : TouchActions.find(action);
-        TouchActions.Action second = TouchActions.find(preferences.getInt(savedId + "_second", 0));
+        TouchActions.Action second = TouchActions.find(preferences.getInt(savedId + "_second", preset == null ? 0 : preset.second));
         button.secondary = TouchActions.compatible(button.action, second) ? second : null;
         bind(button);
-        button.size = preferences.getInt(savedId + "_size", button.action.isStick() ? STICK_SIZE : DEFAULT_SIZE);
+        int defaultSize = preset == null ? (button.action.isStick() ? STICK_SIZE : DEFAULT_SIZE) : preset.size;
+        button.size = preferences.getInt(savedId + "_size", defaultSize);
         resize(button);
-        button.setAlpha(button.opacity / 100f);
+        button.setAlpha(controlAlpha(button.opacity));
         if (input == null) {
             button.setOnTouchListener(new Drag(button));
             button.setOnClickListener(view -> select.accept(button));
@@ -398,9 +458,13 @@ final class TouchControls extends FrameLayout {
         save(button);
     }
 
+    private float controlAlpha(int opacity) {
+        return (input == null ? Math.max(25, opacity) : opacity) / 100f;
+    }
+
     void changeOpacity(ControlView button, int value) {
         button.opacity = value;
-        button.setAlpha(value / 100f);
+        button.setAlpha(controlAlpha(value));
         save(button);
     }
 

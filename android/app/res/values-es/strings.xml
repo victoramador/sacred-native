@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="in_game_settings">Ajustes en partida</string>
+    <string name="in_game_original_menu">Abrir el menú de Sacred</string>
+    <string name="in_game_input_hint">Las asignaciones se aplican al volver a la partida.</string>
+    <string name="in_game_display_next_launch">La resolución y la relación de aspecto se aplicarán al volver a abrir Sacred.</string>
     <string name="app_name">Sacred Gold</string>
     <string name="play">Jugar</string>
     <string name="multiplayer">Multijugador</string>
