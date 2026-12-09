@@ -3,6 +3,7 @@
 
 #include <SDL.h>
 #include <SDL_syswm.h>
+#import "SDL_uikitappdelegate.h"
 #include <mach-o/loader.h>
 #include <TargetConditionals.h>
 #include <cstdio>
@@ -14,7 +15,37 @@
 #include "mobile_ui.h"
 #include "launcher_theme.h"
 #include "drive_auth.h"
+#include "game_invitation.h"
 #include "private_game.h"
+
+@interface SacredAppDelegate : SDLUIKitDelegate
+@end
+
+@implementation SacredAppDelegate
+- (BOOL)application:(UIApplication*)app didFinishLaunchingWithOptions:(NSDictionary<UIApplicationLaunchOptionsKey, id>*)options {
+    const BOOL launched = [super application:app didFinishLaunchingWithOptions:options];
+    sacred_ios_accept_invitation(options[UIApplicationLaunchOptionsURLKey]);
+    return launched;
+}
+
+- (BOOL)application:(UIApplication*)app openURL:(NSURL*)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id>*)options {
+    return sacred_ios_accept_invitation(url) || [super application:app openURL:url options:options];
+}
+
+- (BOOL)application:(__unused UIApplication*)app continueUserActivity:(NSUserActivity*)activity
+    restorationHandler:(__unused void (^)(NSArray<id<UIUserActivityRestoring>>*))restore {
+    return [activity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb]
+        && sacred_ios_accept_invitation(activity.webpageURL);
+}
+@end
+
+// SDL2 exposes this class method as its UIKit app delegate selection hook.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
+@implementation SDLUIKitDelegate (SacredAppDelegateSelection)
++ (NSString*)getAppDelegateClassName { return NSStringFromClass(SacredAppDelegate.class); }
+@end
+#pragma clang diagnostic pop
 
 namespace {
 using namespace sacred_menu;
@@ -244,6 +275,7 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
 - (void)join;
 - (void)updateProgress:(int)percent;
 - (BOOL)beginLaunch;
+- (void)processInvitation;
 @end
 
 @implementation SacredImport
@@ -400,6 +432,18 @@ NSError* copy_import(NSURL* source, NSURL* destination, NSURL* game, BOOL direct
         return [controller beginLaunch];
     });
 }
+
+- (void)processInvitation {
+    if (!sacred_ios_has_invitation() || self.busy || self.play || self.presenter.presentedViewController) return;
+    if (!self.ready) {
+        if (!self.feedback) self.status.text = sacred_ios_text(@"ios_invite_prepare");
+        return;
+    }
+    SacredGameInvitation* invite = sacred_ios_take_invitation();
+    __weak SacredImport* controller = self;
+    sacred_ios_join_invitation(self.presenter, invite, ^bool { return [controller beginLaunch]; });
+}
+
 - (BOOL)beginLaunch {
     if (!self.ready || self.busy || sacred_ios_drive_busy()) return NO;
     if (!sacred_ios_commit_game_options()) {
@@ -494,6 +538,7 @@ bool sacred_ios_import(bool after_game) {
             @autoreleasepool {
                 SDL_Event event{};
                 while (SDL_PollEvent(&event)) quit |= event.type == SDL_QUIT;
+                if (!quit) [controller processInvitation];
             }
             SDL_Delay(16);
         }

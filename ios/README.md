@@ -47,11 +47,29 @@ The home and settings screens share Android's six categories, colors, button lay
 
 The touch editor has independent Gameplay, Inventory and Menus layouts. You can assign key combinations, movement, the mouse pointer, normal attack and combat arts. Import your own hashed PNG texture ZIP in Display and your localized text or exported heroes in Language or Gameplay.
 
-To host on iOS, choose **Host a game** in the launcher. In Sacred, open **Multiplayer → Local Network**, select a character, and create the game with the difficulty you want. Copy the invitation once the game is listening. Keep Sacred in the foreground while hosting and end the session from Sacred's LAN menu.
+To host on iOS, choose **Host a game** in the launcher. In Sacred, open **Multiplayer → Local Network**, select a character, and create the game with the difficulty you want. When the invitation button appears, select the same difficulty and choose WhatsApp in the iOS share sheet. Keep Sacred in the foreground while hosting and end the session from Sacred's LAN menu.
 
-Guests can use **Join by address** with the host's IPv4 address, TCP port and chosen difficulty. The launcher feeds Sacred's LAN browser with that information. For guest proximity voice, use a private Tailscale game with a voice relay, select the voice mode in Sound, and enter the host's session code when joining.
+Guests can open the shared invitation with **Open in Sacred Native** on the web card, or copy it and choose **Paste invitation** from **Join by address**. The launcher loads the address, port, difficulty, and any voice code. Select **Open game**, then **Multiplayer → Local Network** in Sacred. For guest proximity voice, connect to the host's Tailscale network and choose a voice mode under Sound. The iOS host does not run a proximity voice relay.
 
 The iOS build maintainer configures `SACRED_IOS_GOOGLE_CLIENT_ID` in CMake or as a GitHub Actions repository variable. Use an iOS client for `dev.sacredgold.ios` in the same Google Cloud project as the Android and Windows clients. The launcher then offers **Connect Google Drive** in Gameplay. The version history lives in the existing **Sacred Native / Guardados** folder and tracks save contents by SHA-256. Use **Resolve save conflicts** to choose which version becomes active after changes on two devices.
+
+## Enable direct opening from WhatsApp in a signed build
+
+1. Enable **Associated Domains** for the app's App ID and use a provisioning profile with that capability. Configure CMake with `-DSACRED_IOS_ASSOCIATED_DOMAINS=ON` for the signing project. If signing the unsigned CI artifact separately, include `ios/SacredNative.entitlements` when signing the app.
+2. Read the actual `application-identifier` from the signed app's entitlements. In the invitation site's repository, publish `.well-known/apple-app-site-association` at the root of `victoramador.github.io` with that identifier in `appIDs`. Use the following document as a template, substituting the identifier from the signed build.
+
+   ```json
+   {
+     "applinks": {
+       "details": [{
+         "appIDs": ["APP_ID_PREFIX.dev.sacredgold.ios"],
+         "components": [{"/": "/sacred-native-invite/", "#": "v1/*"}]
+       }]
+     }
+   }
+   ```
+
+3. Check that the association URL returns HTTP 200 without redirects and that Apple's associated domains CDN serves the matching document. Install the signed app and tap a WhatsApp invitation on the iPhone. The card's **Open in Sacred Native** button uses the registered app scheme and works independently of the website association. [Apple Universal Links troubleshooting](https://developer.apple.com/documentation/technotes/tn3155-debugging-universal-links)
 
 ## Test from Windows
 

@@ -206,7 +206,7 @@ if(SACRED_BUILD_GAME)
         set_source_files_properties("${SACRED_IOS_EMBLEM}" "${SACRED_IOS_ICON_CATALOG}"
             PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         target_sources(sacred-native PRIVATE "${SACRED_IOS_IMPORT}" "${SACRED_IOS_MOBILE_UI}" "${SACRED_IOS_LAUNCHER_THEME}"
-            "${SACRED_IOS_PRIVATE_GAME}" "${SACRED_IOS_PROFILE_IMPORT}" "${SACRED_IOS_TEXTURE_PACK}"
+            "${SACRED_IOS_PRIVATE_GAME}" "${SACRED_IOS_GAME_INVITATION}" "${SACRED_IOS_PROFILE_IMPORT}" "${SACRED_IOS_TEXTURE_PACK}"
             "${SACRED_IOS_PROXIMITY_VOICE}" "${SACRED_IOS_DRIVE_SAVE}" "${SACRED_IOS_DRIVE_AUTH}"
             "${SACRED_IOS_MOBILE_CATALOG}" ${SACRED_IOS_LAUNCHER_FONTS} "${SACRED_IOS_ICON_CATALOG}" "${SACRED_IOS_EMBLEM}")
         add_dependencies(sacred-native sacred_mobile_catalog sacred_ios_icon)
@@ -226,6 +226,10 @@ if(SACRED_BUILD_GAME)
             XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY ""
             XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
         target_compile_definitions(sacred-native PRIVATE SACRED_GLES=1)
+        target_include_directories(sacred-native PRIVATE "${SACRED_ANDROID_DEPS}/SDL2-2.32.10/src/video/uikit")
+        if(SACRED_IOS_ENTITLEMENTS)
+            set_target_properties(sacred-native PROPERTIES XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${SACRED_IOS_ENTITLEMENTS}")
+        endif()
         target_compile_options(sacred-native PRIVATE -Wno-deprecated-declarations)
         target_link_libraries(sacred-native PRIVATE
             SDL2::SDL2main

@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "mobile_ui.h"
+#include "game_invitation.h"
 #include "private_game.h"
 #include "proximity_voice.h"
 
@@ -143,6 +144,25 @@ NSString* endpoint(NSString* address, NSString* portText, bool allowBlank, NSStr
     return nil;
 }
 
+void joinConnection(UIViewController* presenter, NSString* host, uint16_t port, NSUInteger difficulty,
+                    NSString* code, bool (^launch)(void)) {
+    NSString* name = sacred_ios_text(@"private_game_name");
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const in_addr address = resolve(host);
+        NSData* packet = address.s_addr ? announcement(address, port, difficulty, name) : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!packet) {
+                message(presenter, sacred_ios_text(@"invalid_address"));
+                return;
+            }
+            if (!launch()) return;
+            rememberConnection(host, port, difficulty);
+            startAnnouncing(packet);
+            if (code.length) sacred_ios_start_voice(ntohl(address.s_addr), port, code);
+        });
+    });
+}
+
 void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port, NSString* code,
                       bool (^launch)(void)) {
     UIAlertController* choice = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"server_difficulty")
@@ -155,21 +175,7 @@ void chooseDifficulty(UIViewController* presenter, NSString* host, uint16_t port
         if (index == remembered) label = [@"✓ " stringByAppendingString:label];
         [choice addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault
                                                   handler:^(__unused UIAlertAction* action) {
-            NSString* name = sacred_ios_text(@"private_game_name");
-            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-                const in_addr address = resolve(host);
-                NSData* packet = address.s_addr ? announcement(address, port, index, name) : nil;
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (!packet) {
-                        message(presenter, sacred_ios_text(@"invalid_address"));
-                        return;
-                    }
-                    if (!launch()) return;
-                    rememberConnection(host, port, index);
-                    startAnnouncing(packet);
-                    if (code.length) sacred_ios_start_voice(ntohl(address.s_addr), port, code);
-                });
-            });
+            joinConnection(presenter, host, port, index, code, launch);
         }]];
     }
     [choice addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
@@ -247,7 +253,33 @@ void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void)) {
             chooseDifficulty(presenter, host, port, code, launch);
         }
     }]];
+    [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"ios_paste_invite") style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+            SacredGameInvitation* invite = [SacredGameInvitation parse:UIPasteboard.generalPasteboard.string];
+            if (invite) sacred_ios_join_invitation(presenter, invite, launch);
+            else message(presenter, sacred_ios_text(@"ios_invite_invalid"));
+        }]];
     [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [presenter presentViewController:prompt animated:YES completion:nil];
+}
+
+void sacred_ios_join_invitation(UIViewController* presenter, SacredGameInvitation* invite, bool (^launch)(void)) {
+    NSString* summary = [NSString stringWithFormat:sacred_ios_text(@"ios_invite_connection"),
+        invite.host, unsigned(invite.port), sacred_ios_difficulties()[invite.difficulty]];
+    if (invite.voiceKey.length) {
+        NSString* voice = sacred_ios_text(sacred_ios_voice_mode() == VoiceMode::Off
+            ? @"voice_enable_hint" : @"ios_invite_voice_loaded");
+        summary = [summary stringByAppendingFormat:@"\n%@", voice];
+    }
+    summary = [summary stringByAppendingFormat:@"\n\n%@", sacred_ios_text(@"game_join_hint")];
+    UIAlertController* prompt = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"invite_label")
+        message:summary preferredStyle:UIAlertControllerStyleAlert];
+    prompt.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [prompt addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"open_game") style:UIAlertActionStyleDefault
+        handler:^(__unused UIAlertAction* action) {
+            joinConnection(presenter, invite.host, invite.port, invite.difficulty, invite.voiceKey, launch);
+        }]];
     [presenter presentViewController:prompt animated:YES completion:nil];
 }
 
@@ -278,17 +310,32 @@ void sacred_ios_host_listener_closed(uint16_t port) {
 void sacred_ios_show_invitation(UIViewController* presenter) {
     const uint16_t port = sacred_ios_host_port();
     if (!port || !presenter || presenter.presentedViewController) return;
-    NSString* lan = lanAddress();
-    NSString* vpn = sacred_ios_vpn_address();
-    NSString* address = vpn && lan ? [NSString stringWithFormat:@"%@ / %@", lan, vpn] : (vpn ?: lan);
-    NSString* invite = address ? [NSString stringWithFormat:sacred_ios_text(@"ios_host_invitation_address"), address, int(port)]
-                              : [NSString stringWithFormat:sacred_ios_text(@"ios_host_invitation_port"), int(port)];
-    UIAlertController* alert = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"invite_label")
-        message:invite preferredStyle:UIAlertControllerStyleAlert];
+    NSString* address = sacred_ios_vpn_address() ?: lanAddress();
+    if (!address) {
+        message(presenter, sacred_ios_text(@"ios_invite_no_address"));
+        return;
+    }
+    UIAlertController* alert = [UIAlertController alertControllerWithTitle:sacred_ios_text(@"ios_share_invite")
+        message:sacred_ios_text(@"ios_invite_host_difficulty") preferredStyle:UIAlertControllerStyleAlert];
     alert.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [alert addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"close") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:sacred_ios_text(@"copy_invite") style:UIAlertActionStyleDefault
-        handler:^(__unused UIAlertAction* action) { UIPasteboard.generalPasteboard.string = invite; }]];
+    NSArray<NSString*>* names = sacred_ios_difficulties();
+    for (unsigned index = 0; index < names.count; ++index) {
+        [alert addAction:[UIAlertAction actionWithTitle:names[index] style:UIAlertActionStyleDefault
+            handler:^(__unused UIAlertAction* action) {
+                NSURL* card = [SacredGameInvitation cardWithHost:address port:port difficulty:index];
+                if (!card || sacred_ios_host_port() != port) {
+                    message(presenter, sacred_ios_text(@"ios_invite_no_address"));
+                    return;
+                }
+                UIActivityViewController* sheet = [[UIActivityViewController alloc] initWithActivityItems:@[card]
+                                                                                 applicationActivities:nil];
+                sheet.popoverPresentationController.sourceView = presenter.view;
+                const CGRect bounds = presenter.view.bounds;
+                sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds), 1, 1);
+                [presenter presentViewController:sheet animated:YES completion:nil];
+            }]];
+    }
     [presenter presentViewController:alert animated:YES completion:nil];
 }
 

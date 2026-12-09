@@ -5,8 +5,10 @@
 @class UIViewController;
 @class NSString;
 @class NSArray;
+@class SacredGameInvitation;
 
 void sacred_ios_join_game(UIViewController* presenter, bool (^launch)(void));
+void sacred_ios_join_invitation(UIViewController* presenter, SacredGameInvitation* invite, bool (^launch)(void));
 void sacred_ios_host_game(UIViewController* presenter, bool (^launch)(void));
 void sacred_ios_show_invitation(UIViewController* presenter);
 bool sacred_ios_host_requested();

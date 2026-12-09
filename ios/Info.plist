@@ -33,6 +33,16 @@
     <key>NSMicrophoneUsageDescription</key>
     <string>Talk to nearby players in a private Sacred Gold game.</string>
     @SACRED_IOS_GOOGLE_PLIST@
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>dev.sacredgold.ios.invitation</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>sacrednative</string></array>
+        </dict>
+        @SACRED_IOS_GOOGLE_URL_TYPE@
+    </array>
     <key>UIRequiresFullScreen</key>
     <true/>
     <key>UIStatusBarHidden</key>
