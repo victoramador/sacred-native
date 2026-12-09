@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 from pathlib import Path
 import shutil
@@ -33,8 +33,6 @@ def build(assets: Path, output: Path, headers: Path, clang: str, linker: str, nm
     recipe = ANDROID / "data" / (RECIPE.SCRED1_RECIPE if scred1 else "recipe.json.gz")
     if not (headers / "setjmp.h").is_file() or not (headers / "math.h").is_file():
         raise ValueError("Provide the Darwin C headers directory, such as Zig's lib/libc/include/any-macos-any")
-    if RECIPE.check(recipe, assets, None):
-        raise ValueError("The original executable and DLLs do not match one of the supported editions")
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sacred-objects-", dir=output) as temp:
         work = Path(temp)
@@ -43,6 +41,7 @@ def build(assets: Path, output: Path, headers: Path, clang: str, linker: str, nm
         for key in ("SACRED_EXPORT_DIR", "SACRED_SERVER_RECOVERY_DIR"):
             environment.pop(key, None)
         environment.update(SACRED_ASSETS=str(assets), SACRED_RECIPE=str(recipe), SACRED_GENERATED_DIR=str(generated))
+        # The generator checks the original files against the hashes in the selected recipe.
         subprocess.run([sys.executable, "-B", str(ANDROID / "tools/lift/generate.py")],
                        cwd=ANDROID, env=environment, check=True)
         sources = sorted(generated.rglob("*.c"))
@@ -61,11 +60,12 @@ def build(assets: Path, output: Path, headers: Path, clang: str, linker: str, nm
             return name
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
-            objects = []
-            for name in pool.map(compile_source, enumerate(sources)):
-                objects.append(name)
-                if len(objects) % 100 == 0 or len(objects) == len(sources):
-                    print(f"Compiled {len(objects)} of {len(sources)} sources", flush=True)
+            objects = [""] * len(sources)
+            pending = {pool.submit(compile_source, item): item[0] for item in enumerate(sources)}
+            for done, task in enumerate(as_completed(pending), 1):
+                objects[pending[task]] = task.result()
+                if done % 100 == 0 or done == len(sources):
+                    print(f"Compiled {done} of {len(sources)} sources", flush=True)
 
         response = work / "objects.rsp"
         response.write_text("\n".join(objects), encoding="ascii")
