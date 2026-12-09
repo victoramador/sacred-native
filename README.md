@@ -1,10 +1,10 @@
 <p align="center"><img src="assets/sacred-native-256.png" width="100" alt="Sacred Native emblem"></p>
 
-# Sacred Native for Android and Windows
+# Sacred Native
 
 Play your own copy of **Sacred Gold 2.28** on Windows or ARM64 Android. Sacred Native adds display and control settings, local and private multiplayer, proximity voice chat, and optional cross-device save sync.
 
-[Download for Windows](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) · [Download Android 1.3](https://github.com/victoramador/sacred-native/releases/download/v1.3/SacredNative-Android-arm64.apk) · [Installation](#installation) · [Multiplayer](#multiplayer) · [Proximity voice chat](#proximity-voice-chat) · [Google Drive](#google-drive-save-sync) · [Display and controls](#display-textures-and-controls) · [Source and builds](#source-and-builds)
+[Download for Windows](https://github.com/victoramador/sacred-native/releases/download/v0.16-windows/SacredGold-Windows.zip) · [Download Android 1.3](https://github.com/victoramador/sacred-native/releases/download/v1.3/SacredNative-Android-arm64.apk) · [Download iOS Simulator preview](https://github.com/victoramador/sacred-native/releases/download/v0.1.0-ios-simulator/SacredNative-iOS-Simulator.zip) · [Installation](#installation) · [Multiplayer](#multiplayer) · [Proximity voice chat](#proximity-voice-chat) · [Google Drive](#google-drive-save-sync) · [Display and controls](#display-textures-and-controls) · [Source and builds](#source-and-builds)
 
 ## Installation
 
@@ -14,7 +14,7 @@ Each player needs their own compatible installation. Use the folder that contain
 
 ![Windows setup. Extract the ZIP, select your original installation, and click Play.](docs/img/instalacion.svg)
 
-1. [Download SacredGold-Windows.zip](https://github.com/victoramador/sacred-native/releases/download/v0.15-windows/SacredGold-Windows.zip) and extract all files.
+1. [Download SacredGold-Windows.zip](https://github.com/victoramador/sacred-native/releases/download/v0.16-windows/SacredGold-Windows.zip) and extract all files.
 2. Open **SacredGold-Launcher-PC.exe**. It requires 64-bit Windows with .NET Framework 4.8.
 3. In **Game**, select your original Sacred Gold 2.28 installation and click **Play**. The launcher starts your game's executable. Use your edition's normal disc or store client if it requires one.
 4. For additional resolutions, HD textures, or controller remapping, install the optional add-on from **SacredBild-PC.zip**. [Add-on instructions](windows/launcher/SacredBild-PC.md)
@@ -35,6 +35,12 @@ You can install and prepare the game entirely on your phone. The APK includes th
 **Starting Underworld.** In the launcher, open **Settings → Game → Import heroes** and select `HERO06.PAX` and `HERO07.PAX` from the `save` folder of your original game. You can also select a `HEROxx.PAX` export for a hero eligible for Underworld. Existing hero slots are kept. Tap **Play**, then select **Underworld** in the game and choose the imported hero.
 
 **Compatibility.** Android supports the verified English Sacred Gold 2.28 files and the tested **SCRED1** executable (internal version **2.0.2.58**) with the matching DLLs. On SCRED1, starting, saving, and reloading both Ancaria and Underworld were tested on Android. Version 1.0 fixes an SCRED1 crash during combat. SCRED1 uses the original 1024 × 768 game layout. The display, gameplay, and multiplayer extensions described below depend on the executable.
+
+### iOS Simulator preview
+
+Use the ARM64 iPhone Simulator to run the preview. Import a compatible original Sacred Gold folder and a matching private module generated from your own copy. SCRED1 2.0.2.58 was tested by starting Ancaria and moving the Gladiator around the starting area. [Download the simulator ZIP](https://github.com/victoramador/sacred-native/releases/download/v0.1.0-ios-simulator/SacredNative-iOS-Simulator.zip) · [iOS setup guide](https://github.com/victoramador/sacred-native/blob/v0.1.0-ios-simulator/ios/README.md)
+
+Multiplayer hosting, live Google Drive transfers, and physical iPhone installation still need verification.
 
 ## Multiplayer
 

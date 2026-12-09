@@ -8,6 +8,14 @@ This optional add-on adds resolutions, display scaling, a Direct3D 9 frame-rate 
 
 To uninstall, close the game, remove the ddraw.dll you just copied, and restore the previous one if you backed it up.
 
+Frame rate
+
+For display-synchronised play, use Unlimited under Display and enable VSync. For up to 240 rendered FPS, choose 240 FPS and disable VSync. Use 30 FPS in the menu and 20 FPS in the background. The display's refresh rate determines how many times it refreshes each second.
+
+For the tested Direct3D 9 profile, keep the game's current resolution and use MaxFrameLatency=2 in [Display] and GpuSkinning=1 in [Render] in SacredBild.ini. Edit the file with the game closed.
+
+In Dual Stick mode, remapping or disabling R3 suppresses its extra default left-click. Leaving R3 on Default keeps the usual click.
+
 HD world textures
 
 Generate local textures from your own copy. With Pillow and NumPy installed, run these commands from the extracted add-on folder.
