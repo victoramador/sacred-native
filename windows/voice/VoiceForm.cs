@@ -65,6 +65,12 @@ namespace SacredVoice
             hostEntry.MaxLength = 21;
             inviteEntry.MaxLength = 32;
             inviteEntry.UseSystemPasswordChar = true;
+            var invitation = GameInvitation.Parse(Environment.GetEnvironmentVariable(GameInvitation.EnvironmentKey));
+            if (invitation != null)
+            {
+                hostEntry.Text = invitation.Host + ":" + invitation.Port;
+                inviteEntry.Text = invitation.VoiceKey;
+            }
             how.DropDownStyle = ComboBoxStyle.DropDownList;
             how.Items.AddRange(new object[] { "Apagado", "Pulsar para hablar", "Micrófono siempre activo" });
             key.DropDownStyle = ComboBoxStyle.DropDownList;

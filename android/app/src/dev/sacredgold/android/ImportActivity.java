@@ -14,6 +14,7 @@ import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -63,6 +64,7 @@ public final class ImportActivity extends Activity {
     private static final String SECTION = "settings_section";
     private static final String SETTINGS_DETAIL = "settings_detail";
     private static boolean hostReady;
+    private static int activeHostDifficulty;
     private static String hostVoiceKey;
     private TextView status;
     private LinearLayout preparationProgress;
@@ -83,6 +85,7 @@ public final class ImportActivity extends Activity {
     private boolean importingModules, importingHeroes;
     private boolean importingLanguage;
     private GoogleDriveController drive;
+    private AlertDialog joinDialog;
 
     @Override
     public void onCreate(Bundle state) {
@@ -96,6 +99,27 @@ public final class ImportActivity extends Activity {
             showHome();
         }
         loadArt();
+        if (state == null) openInvitation(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openInvitation(intent);
+    }
+
+    private void openInvitation(Intent intent) {
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        GameInvitation invite = GameInvitation.parse(intent.getDataString());
+        if (invite == null) {
+            Toast.makeText(this, text(R.string.invite_invalid), Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (section != null) showHome();
+        if (!join.isEnabled()) {
+            Toast.makeText(this, text(R.string.invite_game_required), Toast.LENGTH_LONG).show();
+            return;
+        }
+        askServer(invite);
     }
 
     String text(int id, Object... args) {
@@ -450,12 +474,12 @@ public final class ImportActivity extends Activity {
                 startingHost = false;
                 if (code == HostService.READY) {
                     hostReady = true;
+                    activeHostDifficulty = data.getInt(PrivateGame.DIFFICULTY, difficulty);
                     showReadyState();
-                    int serverDifficulty = data.getInt(PrivateGame.DIFFICULTY, difficulty);
                     Intent game = new Intent(ImportActivity.this, GameActivity.class)
                         .putExtra(PrivateGame.HOST, "127.0.0.1")
                         .putExtra(PrivateGame.PORT, HostService.PORT)
-                        .putExtra(PrivateGame.DIFFICULTY, serverDifficulty)
+                        .putExtra(PrivateGame.DIFFICULTY, activeHostDifficulty)
                         .putExtra(VoiceSettings.HOST_EXTRA, true)
                         .putExtra(VoiceSettings.KEY_EXTRA, activeHostVoiceKey());
                     showHostedGame(game);
@@ -473,17 +497,9 @@ public final class ImportActivity extends Activity {
 
     void addOnlineInvitation(LinearLayout parent, SacredMenu style) {
         forgetStoppedHost();
-        String key = activeHostVoiceKey();
-        if (key == null) {
-            return;
-        }
-        String vpn = tailscaleEndpoint();
+        if (!hostReady) return;
         style.rule(parent, 11);
-        TextView invite = style.text(voiceInvitation(vpn, key), 14, SacredMenu.TEXT);
-        invite.setTextIsSelectable(true);
-        parent.addView(invite, style.full(0));
-        parent.addView(style.action(vpn.isEmpty() ? text(R.string.copy_code) : text(R.string.copy_invite), SacredArt.Icon.VOICE,
-            false, () -> copyInvitation(vpn, key)), style.full(8));
+        addInvitationActions(parent, style, activeHostVoiceKey());
     }
 
     private String activeHostVoiceKey() {
@@ -518,62 +534,64 @@ public final class ImportActivity extends Activity {
     }
 
     private void showHostedGame(Intent game) {
-        String key = game.getStringExtra(VoiceSettings.KEY_EXTRA);
-        String vpn = key == null ? "" : tailscaleEndpoint();
-        String endpoint = vpn.isEmpty() ? hostEndpoint() : vpn;
-        String address = endpoint.isEmpty() ? text(R.string.port_summary, HostService.PORT)
-            : text(R.string.friend_address, endpoint);
-        String message = key == null ? address : voiceInvitation(vpn, key);
-        if (key != null && vpn.isEmpty()) {
-            message = address + "\n\n" + message;
-        }
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(text(R.string.game_hosted))
-            .setMessage(message)
-            .setNegativeButton(text(R.string.close), null).setPositiveButton(text(R.string.enter), (window, button) -> play(game));
-        if (key != null) {
-            dialog.setNeutralButton(vpn.isEmpty() ? text(R.string.copy_code) : text(R.string.copy_invite), null);
-        } else if (!endpoint.isEmpty()) {
-            dialog.setNeutralButton(text(R.string.copy_address), null);
-        }
-        AlertDialog window = dialog.show();
+        LinearLayout form = menu.column();
+        form.setPadding(menu.dp(22), menu.dp(4), menu.dp(22), menu.dp(10));
+        addInvitationActions(form, menu, game.getStringExtra(VoiceSettings.KEY_EXTRA));
+        AlertDialog window = new AlertDialog.Builder(this).setTitle(text(R.string.game_hosted)).setView(form)
+            .setNegativeButton(text(R.string.close), null)
+            .setPositiveButton(text(R.string.enter), (dialog, button) -> play(game)).show();
         menu.styleDialog(window);
-        if (key != null) {
-            window.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> copyInvitation(vpn, key));
-        } else if (!endpoint.isEmpty()) {
-            window.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view ->
-                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(text(R.string.app_name), endpoint)));
+    }
+
+    private void addInvitationActions(LinearLayout parent, SacredMenu style, String key) {
+        InetAddress vpn = VoiceSettings.vpnAddress(this);
+        String address = vpn == null ? hostAddress() : vpn.getHostAddress();
+        GameInvitation invite = GameInvitation.parse(new GameInvitation(address, HostService.PORT, activeHostDifficulty, key).code());
+        if (invite == null) {
+            parent.addView(style.text(text(R.string.invite_no_address), 14, SacredMenu.TEXT), style.full(0));
+            if (key != null) {
+                parent.addView(style.action(text(R.string.copy_code), SacredArt.Icon.VOICE,
+                    false, () -> copyInvitation(key, true)), style.full(8));
+            }
+            return;
         }
+        String network = text(vpn == null ? R.string.invite_local : R.string.invite_tailscale);
+        String details = text(R.string.friend_address, address + ":" + invite.port) + "\n"
+            + text(R.string.server_difficulty) + " · " + difficultiesText()[invite.difficulty];
+        parent.addView(style.text(details + "\n" + network, 14, SacredMenu.TEXT), style.full(0));
+        String message = text(R.string.invite_label) + "\n" + details + "\n" + network + "\n"
+            + text(R.string.invite_recipient) + "\n\n" + invite.code();
+        parent.addView(style.action(text(R.string.share_invite), SacredArt.Icon.JOIN, true, () -> {
+            Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invite.card());
+            startActivity(Intent.createChooser(share, text(R.string.share_invite)));
+        }), style.full(8));
+        parent.addView(style.action(text(R.string.copy_invite), SacredArt.Icon.JOIN,
+            false, () -> copyInvitation(message, invite.voiceKey != null)), style.full(8));
     }
 
-    private String voiceInvitation(String vpn, String key) {
-        String address = vpn.isEmpty()
-            ? text(R.string.tailscale_invite_hint)
-            : text(R.string.tailscale_address, vpn);
-        return address + "\n\n" + text(R.string.voice_code, key);
-    }
-
-    private void copyInvitation(String vpn, String key) {
-        String text = vpn.isEmpty() ? key : voiceInvitation(vpn, key);
-        ClipData clip = ClipData.newPlainText(text(R.string.invite_label), text);
-        PersistableBundle extras = new PersistableBundle();
-        extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
-        clip.getDescription().setExtras(extras);
+    private void copyInvitation(String value, boolean sensitive) {
+        ClipData clip = ClipData.newPlainText(text(R.string.invite_label), value);
+        if (sensitive) {
+            PersistableBundle extras = new PersistableBundle();
+            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+            clip.getDescription().setExtras(extras);
+        }
         getSystemService(ClipboardManager.class).setPrimaryClip(clip);
     }
 
-    private String tailscaleEndpoint() {
-        InetAddress address = VoiceSettings.vpnAddress(this);
-        return address == null ? "" : address.getHostAddress() + ":" + HostService.PORT;
-    }
-
-    private String hostEndpoint() {
+    @SuppressWarnings("deprecation") // Prefer LAN even when mobile data is the default network.
+    private String hostAddress() {
         ConnectivityManager manager = getSystemService(ConnectivityManager.class);
-        Network active = manager == null ? null : manager.getActiveNetwork();
-        LinkProperties properties = active == null ? null : manager.getLinkProperties(active);
-        if (properties != null) {
+        if (manager == null) return "";
+        for (Network network : manager.getAllNetworks()) {
+            NetworkCapabilities capabilities = manager.getNetworkCapabilities(network);
+            LinkProperties properties = manager.getLinkProperties(network);
+            if (capabilities == null || properties == null ||
+                (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                 !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) continue;
             for (LinkAddress link : properties.getLinkAddresses()) {
                 if (link.getAddress() instanceof Inet4Address && !link.getAddress().isLoopbackAddress()) {
-                    return link.getAddress().getHostAddress() + ":" + HostService.PORT;
+                    return link.getAddress().getHostAddress();
                 }
             }
         }
@@ -581,6 +599,11 @@ public final class ImportActivity extends Activity {
     }
 
     private void askServer() {
+        askServer(null);
+    }
+
+    private void askServer(GameInvitation invite) {
+        if (joinDialog != null) joinDialog.dismiss();
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         int padding = Math.round(24 * getResources().getDisplayMetrics().density);
@@ -591,13 +614,13 @@ public final class ImportActivity extends Activity {
 
         EditText host = new EditText(this);
         host.setHint(text(R.string.server_address_hint));
-        host.setText(AppSettings.server(this));
+        host.setText(invite == null ? AppSettings.server(this) : invite.host);
         host.setSingleLine(true);
         host.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         form.addView(host);
         EditText port = new EditText(this);
         port.setHint(text(R.string.tcp_port));
-        port.setText(Integer.toString(AppSettings.port(this)));
+        port.setText(Integer.toString(invite == null ? AppSettings.port(this) : invite.port));
         port.setInputType(InputType.TYPE_CLASS_NUMBER);
         form.addView(port);
 
@@ -606,6 +629,7 @@ public final class ImportActivity extends Activity {
         voiceKey.setSingleLine(true);
         voiceKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         voiceKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        if (invite != null) voiceKey.setText(invite.voiceKey);
         form.addView(voiceKey);
         if (VoiceSettings.mode(this) == VoiceSettings.OFF) {
             TextView voiceHint = new TextView(this);
@@ -616,13 +640,28 @@ public final class ImportActivity extends Activity {
         TextView difficultyLabel = new TextView(this);
         difficultyLabel.setText(text(R.string.server_difficulty));
         form.addView(difficultyLabel);
-        Spinner difficulty = difficulties(AppSettings.guestDifficulty(this));
+        Spinner difficulty = difficulties(invite == null ? AppSettings.guestDifficulty(this) : invite.difficulty);
         form.addView(difficulty);
+        form.addView(menu.action(text(R.string.paste_invite), SacredArt.Icon.JOIN, false, () -> {
+            ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+            CharSequence contents = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+            GameInvitation pasted = GameInvitation.parse(contents == null ? null : contents.toString());
+            if (pasted == null) {
+                Toast.makeText(this, text(R.string.invite_invalid), Toast.LENGTH_LONG).show();
+                return;
+            }
+            host.setText(pasted.host);
+            port.setText(Integer.toString(pasted.port));
+            voiceKey.setText(pasted.voiceKey);
+            difficulty.setSelection(pasted.difficulty);
+        }), menu.full(8));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(form);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(text(R.string.join_game))
             .setView(scroll).setNegativeButton(text(R.string.cancel), null).setPositiveButton(text(R.string.open_game), null).create();
+        joinDialog = dialog;
+        dialog.setOnDismissListener(window -> { if (joinDialog == dialog) joinDialog = null; });
         dialog.show();
         menu.styleDialog(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {

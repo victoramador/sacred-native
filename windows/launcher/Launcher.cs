@@ -16,6 +16,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Xml.Linq;
+using Microsoft.Win32;
 using SacredVoice;
 using Forms = System.Windows.Forms;
 
@@ -129,13 +130,14 @@ namespace SacredWindows
         private string page = "display", status;
         private object[] statusArguments;
         private VoiceMode? voiceModeEdit;
+        private GameInvitation gameInvitation;
         private int? micGainEdit, voiceVolumeEdit;
         private bool occupied, gameOpen, settingsDetail;
         private volatile bool closed;
         private string driveStatus;
         private object[] driveArguments;
 
-        internal Launcher(string settingsDirectory, string gameFolder)
+        internal Launcher(string settingsDirectory, string gameFolder, GameInvitation invitation)
         {
             this.settingsDirectory = settingsDirectory;
             baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
@@ -162,6 +164,11 @@ namespace SacredWindows
 #else
             OpenFolder(string.IsNullOrWhiteSpace(gameFolder) ? FindFolder() : gameFolder);
 #endif
+            if (invitation != null)
+            {
+                page = "online";
+                LoadInvitation(invitation);
+            }
             Render();
         }
 
@@ -494,6 +501,8 @@ namespace SacredWindows
             Edit("port", profile.Port, value => profile.Port = value);
             Pick("difficulty", profile.Difficulty, new[] { "bronze", "silver", "gold", "platinum", "niobium" }
                 .Select((label, index) => ChoiceOf(index.ToString(CultureInfo.InvariantCulture), T(label))), value => profile.Difficulty = value);
+            Button(T("paste_invitation"), PasteInvitation, !occupied);
+            Button(T("invitation_links_enable"), EnableInvitationLinks, !occupied);
             Button(T("join"), JoinPrivate, game != null && game.Supported && !occupied);
             Button(T("copy"), delegate
             {
@@ -502,6 +511,46 @@ namespace SacredWindows
                 catch (System.Runtime.InteropServices.ExternalException error) { ShowError(error); }
             });
             Note(T("online_hint"));
+        }
+
+        private void PasteInvitation(object sender, RoutedEventArgs args)
+        {
+            if (occupied) return;
+            try
+            {
+                var invite = GameInvitation.Parse(Clipboard.ContainsText() ? Clipboard.GetText() : null);
+                if (invite == null) { SetStatus("invalid_invitation"); return; }
+                LoadInvitation(invite);
+                RenderFields();
+            }
+            catch (System.Runtime.InteropServices.ExternalException error) { ShowError(error); }
+        }
+
+        private void LoadInvitation(GameInvitation invite)
+        {
+            gameInvitation = invite;
+            profile.Server = invite.Host;
+            profile.Port = invite.Port;
+            profile.Difficulty = invite.Difficulty;
+            SetStatus("invitation_loaded");
+        }
+
+        private void EnableInvitationLinks(object sender, RoutedEventArgs args)
+        {
+            try
+            {
+                const string key = @"Software\Classes\" + GameInvitation.Protocol;
+                string executable = typeof(Launcher).Assembly.Location;
+                using (var protocol = Registry.CurrentUser.CreateSubKey(key))
+                {
+                    protocol.SetValue("", "URL:Sacred Native invitation");
+                    protocol.SetValue("URL Protocol", "");
+                    using (var command = protocol.CreateSubKey(@"shell\open\command"))
+                        command.SetValue("", "\"" + executable + "\" --invite \"%1\"");
+                }
+                SetStatus("invitation_links_enabled");
+            }
+            catch (Exception error) { if (!IsOperationError(error) && !(error is System.Security.SecurityException)) throw; ShowError(error); }
         }
 
         private void OnlineGuide()
@@ -570,6 +619,9 @@ namespace SacredWindows
                 }
                 var start = new ProcessStartInfo(executable) { WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false };
                 start.EnvironmentVariables[VoicePreferences.ProfileDirectoryVariable] = settingsDirectory;
+                if (gameInvitation != null && gameInvitation.Host == profile.Server && gameInvitation.Port == profile.Port
+                    && gameInvitation.VoiceKey.Length != 0)
+                    start.EnvironmentVariables[GameInvitation.EnvironmentKey] = gameInvitation.Code;
                 using (Process.Start(start)) { }
             }
             catch (Exception error) { if (!IsOperationError(error)) throw; if (!closed) ShowError(error); }
@@ -971,7 +1023,8 @@ namespace SacredWindows
             var directory = Environment.GetEnvironmentVariable(VoicePreferences.ProfileDirectoryVariable);
             if (string.IsNullOrWhiteSpace(directory)) directory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SacredGoldLauncher");
-            try { app.Run(new Launcher(directory, args.Length == 1 ? args[0] : null).Window); }
+            var invitation = args.Length == 2 && args[0] == "--invite" ? GameInvitation.Parse(args[1]) : null;
+            try { app.Run(new Launcher(directory, args.Length == 1 ? args[0] : null, invitation).Window); }
             catch (Exception error) { MessageBox.Show(error.Message, "Sacred Gold", MessageBoxButton.OK, MessageBoxImage.Error); }
         }
     }

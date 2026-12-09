@@ -51,7 +51,7 @@ To host on iOS, choose **Host a game** in the launcher. In Sacred, open **Multip
 
 Guests can open the shared invitation with **Open in Sacred Native** on the web card, or copy it and choose **Paste invitation** from **Join by address**. The launcher loads the address, port, difficulty, and any voice code. Select **Open game**, then **Multiplayer → Local Network** in Sacred. For guest proximity voice, connect to the host's Tailscale network and choose a voice mode under Sound. The iOS host does not run a proximity voice relay.
 
-The iOS build maintainer configures `SACRED_IOS_GOOGLE_CLIENT_ID` in CMake or as a GitHub Actions repository variable. Use an iOS client for `dev.sacredgold.ios` in the same Google Cloud project as the Android and Windows clients. The launcher then offers **Connect Google Drive** in Gameplay. The version history lives in the existing **Sacred Native / Guardados** folder and tracks save contents by SHA-256. Use **Resolve save conflicts** to choose which version becomes active after changes on two devices.
+Every iOS build requires `SACRED_IOS_GOOGLE_CLIENT_ID`. Supply it in CMake, the environment, a local `build/drive-config/ios-client-id.txt`, or the GitHub Actions repository variables. Use an iOS client for `dev.sacredgold.ios` in the same Google Cloud project as the Android and Windows clients. The launcher then offers **Connect Google Drive** in Gameplay. The version history lives in the existing **Sacred Native / Guardados** folder and tracks save contents by SHA-256. Use **Resolve save conflicts** to choose which version becomes active after changes on two devices.
 
 ## Enable direct opening from WhatsApp in a signed build
 

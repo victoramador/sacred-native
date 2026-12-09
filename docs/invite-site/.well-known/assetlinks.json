@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.sacredgold.nativeapp.testlocal",
+      "sha256_cert_fingerprints": [
+        "BF:A1:69:34:1C:52:BA:BE:34:44:05:2E:5A:53:61:8E:2B:12:19:89:C0:B7:E8:AB:2D:6B:14:1D:BE:53:71:C3"
+      ]
+    }
+  }
+]

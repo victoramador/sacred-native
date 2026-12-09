@@ -24,6 +24,14 @@
     <string name="stop_server">Detener servidor</string>
     <string name="copy_code">Copiar código</string>
     <string name="copy_invite">Copiar invitación</string>
+    <string name="share_invite">Compartir invitación</string>
+    <string name="paste_invite">Pegar invitación</string>
+    <string name="invite_no_address">Conéctate a una red Wi-Fi o a Tailscale para compartir la partida.</string>
+    <string name="invite_local">Únete desde la misma red Wi-Fi o red local.</string>
+    <string name="invite_tailscale">Conéctate primero a la red Tailscale compartida por el anfitrión.</string>
+    <string name="invite_recipient">En Sacred Native, abre Unirse por dirección y elige Pegar invitación. Después abre la partida privada en Multijugador → Red local.</string>
+    <string name="invite_invalid">Copia una invitación completa de Sacred Native y vuelve a intentarlo.</string>
+    <string name="invite_game_required">Prepara Sacred Gold en el launcher antes de unirte con una invitación.</string>
     <string name="port_summary">Puerto %1$d</string>
     <string name="friend_address">Dirección para tus amigos · %1$s</string>
     <string name="game_hosted">Partida abierta</string>

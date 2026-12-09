@@ -49,6 +49,7 @@ Multiplayer hosting, live Google Drive transfers, and physical iPhone installati
 - **Same Wi-Fi or local network.** Host on Android or use **Multiplayer → Local Network** on Windows. Guests can use the LAN list or **Join by address** in their launcher. For Android-hosted games, use the phone's local IP address, TCP port **2006**, and the host's difficulty setting.
 - **Different networks or mobile data.** Connect everyone to the same private Tailscale network or share the host device. Host the game on Android and share its Tailscale IPv4 address, port **2006**, and difficulty. Guests choose **Join by address** and then **Private game** under **Multiplayer → Local Network** in Sacred.
 - **Up to four players** can join an Android-hosted game, including the host. Keep it running until everyone is done. To close it, use **Host a game → Stop server**.
+- **Invite through WhatsApp.** After hosting on Android, select **Share invitation** and choose WhatsApp. A guest with the updated Android launcher can tap the invitation to load the match. If it opens in a browser, choose **Open in Sacred Native** on the card. Windows guests can enable invitation links once in **Online**, then use the same button on the web card. **Paste invitation** also accepts the new links. The invitation includes the address, port, difficulty, and voice code when enabled. Guests on different networks still need access to the host's private network.
 
 The [multiplayer guide](docs/guia-multijugador-sacred-gold.md) covers connection examples, mobile data, and troubleshooting.
 

@@ -24,6 +24,14 @@
     <string name="stop_server">Stop server</string>
     <string name="copy_code">Copy code</string>
     <string name="copy_invite">Copy invitation</string>
+    <string name="share_invite">Share invitation</string>
+    <string name="paste_invite">Paste invitation</string>
+    <string name="invite_no_address">Connect to Wi-Fi or Tailscale to share this game.</string>
+    <string name="invite_local">Join from the same Wi-Fi or local network.</string>
+    <string name="invite_tailscale">Connect to the host’s shared Tailscale network first.</string>
+    <string name="invite_recipient">In Sacred Native, open Join by address and choose Paste invitation. Then open the private game in Multiplayer → Local Network.</string>
+    <string name="invite_invalid">Copy one complete Sacred Native invitation and try again.</string>
+    <string name="invite_game_required">Prepare Sacred Gold in the launcher before joining an invitation.</string>
     <string name="port_summary">Port %1$d</string>
     <string name="friend_address">Address for your friends · %1$s</string>
     <string name="game_hosted">Game open</string>

@@ -7,6 +7,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+if (-not $DriveDesktopConfig) { $DriveDesktopConfig = $env:SACRED_WINDOWS_DRIVE_DESKTOP_CONFIG }
+if (-not $DriveDesktopConfig) { $DriveDesktopConfig = Join-Path $root 'build/drive-config/oauth-desktop.json' }
+if (-not (Test-Path -LiteralPath $DriveDesktopConfig -PathType Leaf)) {
+    throw 'Google Drive is required. Set -DriveDesktopConfig or SACRED_WINDOWS_DRIVE_DESKTOP_CONFIG to the approved Desktop OAuth JSON.'
+}
+$driveConfig = (Resolve-Path -LiteralPath $DriveDesktopConfig).Path
+$client = (Get-Content -LiteralPath $driveConfig -Raw | ConvertFrom-Json).installed
+if ($client.client_id -notmatch '^[A-Za-z0-9._-]{1,130}\.apps\.googleusercontent\.com$' -or
+    $client.client_secret -notmatch '^[A-Za-z0-9_-]{1,256}$') { throw 'Invalid Google OAuth Desktop configuration.' }
 $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
 $wpf = Join-Path $framework 'WPF'
@@ -80,15 +89,10 @@ $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/lan
     "/resource:$(Join-Path $PSScriptRoot 'strings.tsv'),Sacred.Strings", "/resource:$crest,Sacred.Crest")
 $arguments += $references | ForEach-Object { "/reference:$_" }
 $arguments += $iconArgs
-if ($DriveDesktopConfig) {
-    $driveConfig = (Resolve-Path -LiteralPath $DriveDesktopConfig).Path
-    $client = (Get-Content -LiteralPath $driveConfig -Raw | ConvertFrom-Json).installed
-    if ($client.client_id -notmatch '^[A-Za-z0-9._-]{1,130}\.apps\.googleusercontent\.com$' -or
-        $client.client_secret -notmatch '^[A-Za-z0-9_-]{1,256}$') { throw 'Invalid Google OAuth Desktop configuration.' }
-    $arguments += "/resource:$driveConfig,Sacred.DriveDesktop"
-}
+$arguments += "/resource:$driveConfig,Sacred.DriveDesktop"
 $arguments += (Join-Path $PSScriptRoot 'GameSettings.cs'), (Join-Path $PSScriptRoot 'GameAudio.cs'), (Join-Path $PSScriptRoot 'PrivateLan.cs'), (Join-Path $PSScriptRoot 'Launcher.cs'), (Join-Path $PSScriptRoot 'PadBindings.cs')
 $arguments += Join-Path $root 'windows/voice/VoicePreferences.cs'
+$arguments += Join-Path $root 'windows/voice/GameInvitation.cs'
 $arguments += (Join-Path $PSScriptRoot 'SaveSync.cs'), (Join-Path $PSScriptRoot 'GoogleDriveSaves.cs')
 try {
     & $compiler @arguments
